@@ -42,7 +42,7 @@ Switch combines structured focus timers, task/goal scheduling, a growing Focus F
 
 ### Option 1: Download Prebuilt Desktop Installers (Linux)
 
-Go to the [**GitHub Releases**](https://github.com/axsenor/Swiitch-remasterd/releases) page and download the installer matching your Linux distribution from the latest release (`v1.0.0`):
+Go to the [**GitHub Releases**](https://github.com/HGBYABID/Swiitch-remasterd/releases) page and download the installer matching your Linux distribution from the latest release (`v1.0.0`):
 
 - **Ubuntu / Debian / Linux Mint (`.deb`)**
   ```bash
@@ -70,7 +70,7 @@ Windows and macOS users (or anyone wanting the latest development code) can run 
 
 #### Clone, Run & Package
 ```bash
-git clone https://github.com/axsenor/Swiitch-remasterd.git
+git clone https://github.com/HGBYABID/Swiitch-remasterd.git
 cd Swiitch-remasterd
 
 # Install frontend dependencies

@@ -8,7 +8,7 @@ Thank you for helping improve Switch! Whether you are sharing an idea, reporting
 
 You don't need to write code to contribute:
 
-1. Check [TODO.md](./TODO.md) and existing [GitHub Issues](https://github.com/axsenor/Swiitch-remasterd/issues) to see if your idea is already planned or discussed (especially Phase 3 & Phase 4 roadmap items).
+1. Check [TODO.md](./TODO.md) and existing [GitHub Issues](https://github.com/HGBYABID/Swiitch-remasterd/issues) to see if your idea is already planned or discussed (especially Phase 3 & Phase 4 roadmap items).
 2. Open a new issue using the **Feature Request** template.
 3. Describe:
    - What workflow or problem it solves
