@@ -26,6 +26,23 @@ export interface VideoStreamProbe {
   fileSize: number
 }
 
+export interface YoutubeVideo {
+  id: string
+  title: string
+  channel: string
+  durationSec: number
+  thumbnailUrl?: string
+  url: string
+  viewCount?: number
+}
+
+export interface YoutubeStream {
+  url: string
+  audioUrl?: string
+  formatId: string
+  kind: string
+}
+
 export interface MusicAPI {
   getMediaServerPort: () => Promise<number>
   resolveMediaUrl: (path: string) => Promise<string>
@@ -63,6 +80,21 @@ export interface MusicAPI {
     title: string
     artist: string
     folderPath?: string
+  }) => Promise<{ success: boolean; filename?: string; path?: string; error?: string }>
+  searchYoutube?: (query: string, limit?: number) => Promise<YoutubeVideo[]>
+  resolveYoutubeStream?: (url: string, mode?: 'audio' | 'video') => Promise<YoutubeStream>
+  downloadYoutubeAudio?: (payload: {
+    url: string
+    title: string
+    artist: string
+    folderPath?: string
+  }) => Promise<{ success: boolean; filename?: string; path?: string; error?: string }>
+  downloadYoutubeVideo?: (payload: {
+    url: string
+    title: string
+    artist: string
+    folderPath?: string
+    maxHeight?: number
   }) => Promise<{ success: boolean; filename?: string; path?: string; error?: string }>
 }
 

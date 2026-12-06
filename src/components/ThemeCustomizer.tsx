@@ -19,6 +19,7 @@ import {
   getAllThemesList
 } from '../themes'
 import { EQ_PRESETS } from '../audioEngine'
+import { validateWorkspaceBackup } from '../utils/backupValidation'
 import {
   PaletteIcon,
   CloseIcon,
@@ -236,24 +237,38 @@ export function ThemeCustomizer({
     e.target.value = ''
     if (!file) return
 
+    // Parse-bomb guard: the runtime validator bounds the parsed object graph,
+    // but a huge file should never reach JSON.parse or the FileReader at all.
+    if (file.size > 20 * 1024 * 1024) {
+      setPendingBackup(null)
+      setBackupStatus({ type: 'err', text: 'Backup files must be 20 MB or smaller.' })
+      return
+    }
+
     const reader = new FileReader()
+    reader.onerror = () => {
+      setPendingBackup(null)
+      setBackupStatus({ type: 'err', text: 'Could not read the backup file.' })
+    }
     reader.onload = () => {
+      let parsed: unknown
       try {
-        const parsed = JSON.parse(String(reader.result || '')) as Partial<WorkspaceBackupPayload>
-        if (!parsed || typeof parsed !== 'object' || !parsed.data || typeof parsed.data !== 'object') {
-          setPendingBackup(null)
-          setBackupStatus({
-            type: 'err',
-            text: 'Invalid backup format. Please choose a Switch .json backup file.'
-          })
-          return
-        }
-        setPendingBackup(parsed as WorkspaceBackupPayload)
-        setBackupStatus(null)
+        parsed = JSON.parse(String(reader.result || ''))
       } catch {
         setPendingBackup(null)
         setBackupStatus({ type: 'err', text: 'Could not parse JSON file.' })
+        return
       }
+
+      const result = validateWorkspaceBackup(parsed)
+      if (!result.ok) {
+        setPendingBackup(null)
+        setBackupStatus({ type: 'err', text: result.error })
+        return
+      }
+
+      setPendingBackup(result.payload)
+      setBackupStatus(null)
     }
     reader.readAsText(file)
   }

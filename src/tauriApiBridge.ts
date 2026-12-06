@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import type { MusicAPI, SongItem, VideoFileItem } from './vite-env'
+import type { MusicAPI, SongItem, VideoFileItem, YoutubeStream, YoutubeVideo } from './vite-env'
 
 let cachedMediaPort: number | null = null
 let portPromise: Promise<number> | null = null
@@ -279,6 +279,77 @@ export function setupTauriBridge() {
         )
       } catch (err: any) {
         console.error('Failed to download internet song:', err)
+        return { success: false, error: err?.message || String(err) }
+      }
+    },
+
+    searchYoutube: async (query: string, limit = 12): Promise<YoutubeVideo[]> => {
+      try {
+        return await invoke<YoutubeVideo[]>('search_youtube', { query, limit })
+      } catch (err: any) {
+        console.error('Failed to search YouTube:', err)
+        throw new Error(
+          typeof err === 'string' ? err : err?.message || 'YouTube search failed'
+        )
+      }
+    },
+
+    downloadYoutubeAudio: async (payload: {
+      url: string
+      title: string
+      artist: string
+      folderPath?: string
+    }): Promise<{ success: boolean; filename?: string; path?: string; error?: string }> => {
+      try {
+        return await invoke<{ success: boolean; filename?: string; path?: string; error?: string }>(
+          'download_youtube_audio',
+          {
+            url: payload.url,
+            title: payload.title,
+            artist: payload.artist,
+            folderPath: payload.folderPath || null
+          }
+        )
+      } catch (err: any) {
+        console.error('Failed to download YouTube audio:', err)
+        return { success: false, error: err?.message || String(err) }
+      }
+    },
+
+    resolveYoutubeStream: async (
+      url: string,
+      mode: 'audio' | 'video' = 'audio'
+    ): Promise<YoutubeStream> => {
+      try {
+        return await invoke<YoutubeStream>('resolve_youtube_stream', { url, mode })
+      } catch (err: any) {
+        console.error('Failed to resolve YouTube stream:', err)
+        throw new Error(
+          typeof err === 'string' ? err : err?.message || 'Could not load YouTube stream'
+        )
+      }
+    },
+
+    downloadYoutubeVideo: async (payload: {
+      url: string
+      title: string
+      artist: string
+      folderPath?: string
+      maxHeight?: number
+    }): Promise<{ success: boolean; filename?: string; path?: string; error?: string }> => {
+      try {
+        return await invoke<{ success: boolean; filename?: string; path?: string; error?: string }>(
+          'download_youtube_video',
+          {
+            url: payload.url,
+            title: payload.title,
+            artist: payload.artist,
+            folderPath: payload.folderPath || null,
+            maxHeight: payload.maxHeight ?? null
+          }
+        )
+      } catch (err: any) {
+        console.error('Failed to download YouTube video:', err)
         return { success: false, error: err?.message || String(err) }
       }
     }

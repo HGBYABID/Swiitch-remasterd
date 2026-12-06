@@ -146,9 +146,13 @@ export type AppTab =
   | 'analytics'
   | 'music'
   | 'namida'
+  | 'videoplay'
   | 'remix'
   | 'cinematic'
   | 'calculator'
+
+export type MusicSearchSource = 'all' | 'itunes' | 'archive' | 'youtube'
+export type MusicSearchProvider = Exclude<MusicSearchSource, 'all'>
 
 export interface OnlineMusicTrack {
   id: string
@@ -158,9 +162,13 @@ export interface OnlineMusicTrack {
   durationSec: number
   artworkUrl?: string
   audioStreamUrl: string
-  source: 'itunes' | 'archive' | 'open'
+  source: 'itunes' | 'archive' | 'youtube' | 'open'
   genre?: string
   isFullTrack?: boolean
+  /** YouTube watch URL (also used for "Open on YouTube"). */
+  videoUrl?: string
+  channel?: string
+  viewCount?: number
 }
 
 export interface OfflineMediaItem {

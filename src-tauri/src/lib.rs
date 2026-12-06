@@ -6,6 +6,8 @@ use std::process::{Command, Stdio};
 use tauri::http::{Response, StatusCode};
 use tauri::Manager;
 
+mod security;
+
 pub struct MediaServerState {
     pub port: u16,
 }
@@ -89,11 +91,137 @@ fn get_default_songs_dir() -> String {
     music_dir
 }
 
+fn read_json_limited(path: &Path) -> Option<serde_json::Value> {
+    let meta = fs::metadata(path).ok()?;
+    if meta.len() > security::MAX_STATE_BYTES {
+        return None;
+    }
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
 fn get_user_data_dirs() -> (PathBuf, PathBuf) {
     let home = get_home_dir();
     let new_dir = PathBuf::from(format!("{}/.config/swiitch-remasterd", home));
     let legacy_dir = PathBuf::from(format!("{}/.config/my-switch-app", home));
     (new_dir, legacy_dir)
+}
+
+fn get_managed_bin_dir() -> PathBuf {
+    get_user_data_dirs().0.join("bin")
+}
+
+/// Prefer the yt-dlp binary managed by Switch (auto-updated standalone build),
+/// then a user-level install, then whatever is on PATH.
+fn resolve_ytdlp_path() -> PathBuf {
+    let exe_name = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
+    let managed = get_managed_bin_dir().join(exe_name);
+    if managed.is_file() {
+        return managed;
+    }
+    let user_level = PathBuf::from(format!("{}/.local/bin/{}", get_home_dir(), exe_name));
+    if user_level.is_file() {
+        return user_level;
+    }
+    PathBuf::from(exe_name)
+}
+
+fn ytdlp_command() -> Command {
+    Command::new(resolve_ytdlp_path())
+}
+
+/// Returns the directory containing Switch's managed ffmpeg, if present.
+/// System ffmpeg is detected separately by yt-dlp itself.
+fn managed_ffmpeg_dir() -> Option<PathBuf> {
+    let dir = get_managed_bin_dir();
+    let exe = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    if dir.join(exe).is_file() {
+        Some(dir)
+    } else {
+        None
+    }
+}
+
+fn system_ffmpeg_available() -> bool {
+    Command::new("ffmpeg")
+        .arg("-version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+fn has_ffmpeg() -> bool {
+    managed_ffmpeg_dir().is_some() || system_ffmpeg_available()
+}
+
+fn push_ffmpeg_location(args: &mut Vec<String>) {
+    if let Some(dir) = managed_ffmpeg_dir() {
+        args.push("--ffmpeg-location".to_string());
+        args.push(dir.to_string_lossy().to_string());
+    }
+}
+
+fn is_valid_youtube_url(url: &str) -> bool {
+    security::validate_youtube_url(url).is_ok()
+}
+
+/// Validate a path produced by yt-dlp before reporting it to the frontend.
+fn validate_downloaded_media(path: &str, target_dir: &Path) -> Result<String, String> {
+    let canonical_file =
+        fs::canonicalize(path).map_err(|_| "Downloaded file was not found".to_string())?;
+    let canonical_dir =
+        fs::canonicalize(target_dir).map_err(|_| "Download folder is invalid".to_string())?;
+
+    if !canonical_file.starts_with(&canonical_dir) {
+        return Err("Downloaded file escaped the target folder".to_string());
+    }
+    if !canonical_file.is_file() {
+        return Err("Downloaded file is not a regular file".to_string());
+    }
+
+    let size = fs::metadata(&canonical_file)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
+    if size == 0 || size > security::MAX_DOWNLOAD_BYTES {
+        let _ = fs::remove_file(&canonical_file);
+        return Err("Downloaded file was empty or too large".to_string());
+    }
+    if !security::has_media_magic(&canonical_file) {
+        let _ = fs::remove_file(&canonical_file);
+        return Err("Downloaded file is not a supported media file".to_string());
+    }
+
+    Ok(canonical_file.to_string_lossy().to_string())
+}
+
+/// Find a downloaded file by its `artist - title.` prefix when yt-dlp's
+/// `--print after_move:filepath` output is unavailable.
+fn find_newest_matching_file(dir: &str, prefix: &str) -> Option<String> {
+    let entries = fs::read_dir(dir).ok()?;
+    let mut best: Option<(u64, String)> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if !name.starts_with(prefix) {
+            continue;
+        }
+        let mtime = entry
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        if best.as_ref().map(|(m, _)| mtime > *m).unwrap_or(true) {
+            best = Some((mtime, path.to_string_lossy().to_string()));
+        }
+    }
+    best.map(|(_, path)| path)
 }
 
 fn url_decode(s: &str) -> String {
@@ -299,7 +427,11 @@ fn handle_media_http_request(
     };
 
     let path_obj = Path::new(&raw_path);
-    if !path_obj.exists() || !path_obj.is_file() {
+    if !security::is_allowed_media_file(path_obj) {
+        send_http_error(&mut stream, 403, "Forbidden", "Media path is not allowed");
+        return;
+    }
+    if !path_obj.is_file() {
         send_http_error(&mut stream, 404, "Not Found", "Media file not found");
         return;
     }
@@ -430,17 +562,88 @@ fn handle_media_http_request(
     }
 }
 
+/// Follow redirects with a tiny ranged request and return the final URL, but
+/// only if every hop ends up back on an allowlisted host. The actual stream is
+/// then fetched from that URL with redirects disabled, so curl can never pull
+/// bytes from an unvalidated host.
+fn resolve_proxy_redirect_target(target_url: &str) -> Result<String, String> {
+    let null_sink = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    let output = Command::new("curl")
+        .args([
+            "-sS",
+            "-L",
+            "--fail",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--max-redirs",
+            "4",
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            "30",
+            "--max-filesize",
+            "1048576",
+            "--range",
+            "0-0",
+            "-o",
+            null_sink,
+            "--write-out",
+            "%{url_effective}",
+            "--",
+            target_url,
+        ])
+        .output();
+
+    match output {
+        Ok(out) if out.status.success() => {
+            let effective = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            security::validate_https_url(&effective, security::DOWNLOAD_HOSTS, "proxy redirect")
+                .map(|url| url.to_string())
+        }
+        _ => Err("Could not resolve the upstream media host".to_string()),
+    }
+}
+
 fn handle_proxy_http_request(mut stream: TcpStream, params: &[(String, String)]) {
     let target_url = match get_query_param(params, "url") {
-        Some(u) if u.starts_with("http://") || u.starts_with("https://") => u,
-        _ => {
+        Some(raw) => match security::validate_https_url(&raw, security::DOWNLOAD_HOSTS, "proxy") {
+            Ok(url) => url.to_string(),
+            Err(message) => {
+                send_http_error(&mut stream, 403, "Forbidden", &message);
+                return;
+            }
+        },
+        None => {
             send_http_error(&mut stream, 400, "Bad Request", "Invalid URL");
             return;
         }
     };
 
+    let target_url = match resolve_proxy_redirect_target(&target_url) {
+        Ok(url) => url,
+        Err(message) => {
+            send_http_error(&mut stream, 502, "Bad Gateway", &message);
+            return;
+        }
+    };
+
+    let max_bytes_arg = security::MAX_DOWNLOAD_BYTES.to_string();
     let output = Command::new("curl")
-        .args(["-sSL", "--fail", "--max-time", "25", &target_url])
+        .args([
+            "-sS",
+            "--fail",
+            "--proto",
+            "=https",
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            "120",
+            "--max-filesize",
+            &max_bytes_arg,
+            &target_url,
+        ])
         .stdout(Stdio::piped())
         .spawn();
 
@@ -452,15 +655,23 @@ fn handle_proxy_http_request(mut stream: TcpStream, params: &[(String, String)])
                 match stdout.read(&mut buf) {
                     Ok(n) if n > 0 => {
                         let headers = "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nCross-Origin-Resource-Policy: cross-origin\r\nConnection: close\r\n\r\n";
+                        let mut total_bytes = n as u64;
                         if stream.write_all(headers.as_bytes()).is_ok()
                             && stream.write_all(&buf[..n]).is_ok()
                         {
-                            while let Ok(read_n) = stdout.read(&mut buf) {
-                                if read_n == 0 {
-                                    break;
-                                }
-                                if stream.write_all(&buf[..read_n]).is_err() {
-                                    break;
+                            while total_bytes <= security::MAX_DOWNLOAD_BYTES {
+                                match stdout.read(&mut buf) {
+                                    Ok(0) => break,
+                                    Ok(read_n) => {
+                                        total_bytes += read_n as u64;
+                                        if total_bytes > security::MAX_DOWNLOAD_BYTES {
+                                            break;
+                                        }
+                                        if stream.write_all(&buf[..read_n]).is_err() {
+                                            break;
+                                        }
+                                    }
+                                    Err(_) => break,
                                 }
                             }
                         }
@@ -485,18 +696,7 @@ fn handle_proxy_http_request(mut stream: TcpStream, params: &[(String, String)])
 }
 
 fn sanitize_audio_filename(filename: &str) -> String {
-    let mut safe_name = filename
-        .chars()
-        .map(|c| {
-            if "<>:\"/\\|?*".contains(c) {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect::<String>()
-        .trim()
-        .to_string();
+    let mut safe_name = security::sanitize_filename_component(filename);
 
     if safe_name.is_empty() {
         safe_name = format!("Remix_{}.wav", chrono_timestamp_secs());
@@ -528,26 +728,50 @@ fn handle_save_remix_post<R: Read>(
         _ => get_default_songs_dir(),
     };
 
-    let target_path = Path::new(&target_folder);
-    if let Err(e) = fs::create_dir_all(target_path) {
+    let target_path = match security::resolve_write_dir(&target_folder) {
+        Ok(path) => path,
+        Err(message) => {
+            let json = serde_json::to_string(&SaveRemixResponse {
+                success: false,
+                file_path: None,
+                filename: None,
+                error: Some(message),
+            })
+            .unwrap_or_default();
+            let resp = format!(
+                "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                json.len(),
+                json
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            return;
+        }
+    };
+
+    let safe_name = sanitize_audio_filename(&filename);
+    let file_full_path = security::unique_download_path(&target_path, &safe_name);
+    let final_filename = file_full_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(&safe_name)
+        .to_string();
+
+    if content_length == 0 || content_length > security::MAX_DOWNLOAD_BYTES {
         let json = serde_json::to_string(&SaveRemixResponse {
             success: false,
             file_path: None,
             filename: None,
-            error: Some(format!("Failed to create directory: {}", e)),
+            error: Some("Remix file is empty or too large (max 100 MB)".to_string()),
         })
         .unwrap_or_default();
         let resp = format!(
-            "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            "HTTP/1.1 413 Payload Too Large\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             json.len(),
             json
         );
         let _ = stream.write_all(resp.as_bytes());
         return;
     }
-
-    let safe_name = sanitize_audio_filename(&filename);
-    let file_full_path = target_path.join(&safe_name);
 
     let write_res: Result<(), String> = (|| {
         let mut out = fs::File::create(&file_full_path).map_err(|e| e.to_string())?;
@@ -566,7 +790,7 @@ fn handle_save_remix_post<R: Read>(
         Ok(()) => SaveRemixResponse {
             success: true,
             file_path: Some(file_full_path.to_string_lossy().to_string()),
-            filename: Some(safe_name),
+            filename: Some(final_filename),
             error: None,
         },
         Err(err) => SaveRemixResponse {
@@ -616,6 +840,7 @@ fn handle_http_connection(stream: TcpStream) {
 
     let mut range_header: Option<String> = None;
     let mut content_length: u64 = 0;
+    let mut origin: Option<String> = None;
 
     loop {
         let mut header_line = String::new();
@@ -633,8 +858,32 @@ fn handle_http_connection(stream: TcpStream) {
                 range_header = Some(vl.to_string());
             } else if kl == "content-length" {
                 content_length = vl.parse().unwrap_or(0);
+            } else if kl == "origin" {
+                origin = Some(vl.to_string());
             }
         }
+    }
+
+    // This server is unauthenticated by design (it only binds to loopback),
+    // so reject requests initiated by regular web pages. Without this check a
+    // website could use /proxy or /save-remix as a local CSRF/SSRF primitive.
+    let origin_allowed = match origin.as_deref() {
+        None => true,
+        Some(value) => {
+            let normalized = value.trim().to_ascii_lowercase();
+            matches!(
+                normalized.as_str(),
+                "tauri://localhost"
+                    | "http://tauri.localhost"
+                    | "https://tauri.localhost"
+                    | "http://localhost:1420"
+                    | "http://127.0.0.1:1420"
+            )
+        }
+    };
+    if !origin_allowed {
+        send_http_error(&mut write_stream, 403, "Forbidden", "Origin is not allowed");
+        return;
     }
 
     if method.eq_ignore_ascii_case("OPTIONS") {
@@ -696,7 +945,11 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 
 #[tauri::command]
 fn probe_video_stream(path: String) -> Option<VideoStreamProbe> {
-    let meta = fs::metadata(&path).ok()?;
+    let path_obj = Path::new(&path);
+    if !security::is_allowed_media_file(path_obj) {
+        return None;
+    }
+    let meta = fs::metadata(path_obj).ok()?;
     let file_size = meta.len();
     let mut file = fs::File::open(&path).ok()?;
 
@@ -811,6 +1064,9 @@ fn resolve_media_url(state: tauri::State<'_, MediaServerState>, path: String) ->
     } else {
         path
     };
+    if !security::is_allowed_media_file(Path::new(&clean)) {
+        return String::new();
+    }
     make_media_http_url(state.port, &clean)
 }
 
@@ -827,7 +1083,7 @@ fn get_songs(state: tauri::State<'_, MediaServerState>, folder_path: Option<Stri
     };
 
     let dir_path = Path::new(&target);
-    if !dir_path.exists() || !dir_path.is_dir() {
+    if !security::is_allowed_media_dir(dir_path) {
         return Vec::new();
     }
 
@@ -836,6 +1092,9 @@ fn get_songs(state: tauri::State<'_, MediaServerState>, folder_path: Option<Stri
 
     if let Ok(entries) = fs::read_dir(dir_path) {
         for entry in entries.flatten() {
+            if entry.file_type().map(|kind| kind.is_symlink()).unwrap_or(true) {
+                continue;
+            }
             let path = entry.path();
             if path.is_file() {
                 if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
@@ -937,6 +1196,15 @@ fn open_in_folder(file_path: String) {
     } else {
         path
     };
+
+    let allowed = if target.is_dir() {
+        security::is_allowed_media_dir(target)
+    } else {
+        security::is_allowed_media_file(target)
+    };
+    if !allowed {
+        return;
+    }
 
     let _ = Command::new("xdg-open").arg(target).spawn();
 }
@@ -1042,6 +1310,9 @@ fn list_local_videos(state: tauri::State<'_, MediaServerState>) -> Vec<VideoItem
 #[tauri::command]
 fn get_local_lyrics(audio_path: String) -> Option<LyricsItem> {
     let p = Path::new(&audio_path);
+    if !security::is_allowed_media_file(p) {
+        return None;
+    }
     if !p.exists() {
         return None;
     }
@@ -1119,6 +1390,10 @@ async fn select_lyrics_file() -> Option<LyricsItem> {
 
 #[tauri::command]
 async fn save_text_file(default_name: String, content: String) -> Option<String> {
+    if content.len() as u64 > security::MAX_STATE_BYTES {
+        return None;
+    }
+
     tauri::async_runtime::spawn_blocking(move || {
         let home = get_home_dir();
         let desktop = format!("{}/Desktop", home);
@@ -1127,7 +1402,18 @@ async fn save_text_file(default_name: String, content: String) -> Option<String>
         } else {
             home
         };
-        let initial = format!("{}/{}", base_dir, default_name);
+        let safe_name = security::sanitize_filename_component(
+            Path::new(&default_name)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("switch_export.json"),
+        );
+        let safe_name = if safe_name.is_empty() {
+            "switch_export.json".to_string()
+        } else {
+            safe_name
+        };
+        let initial = format!("{}/{}", base_dir, safe_name);
         let filename_arg = format!("--filename={}", initial);
 
         let target = run_picker_command(
@@ -1160,7 +1446,7 @@ fn send_desktop_notification(title: String, body: String) -> bool {
     #[cfg(target_os = "linux")]
     {
         if Command::new("notify-send")
-            .args(["--app-name=Switch", &title, &body])
+            .args(["--app-name=Switch", "--", &title, &body])
             .spawn()
             .is_ok()
         {
@@ -1170,11 +1456,20 @@ fn send_desktop_notification(title: String, body: String) -> bool {
 
     #[cfg(target_os = "macos")]
     {
-        let escaped_title = title.replace('"', "\\\"");
-        let escaped_body = body.replace('"', "\\\"");
-        let script = format!("display notification \"{}\" with title \"{}\"", escaped_body, escaped_title);
+        // Pass user text as script arguments instead of interpolating it into
+        // AppleScript source, which would allow quote/backslash injection.
         if Command::new("osascript")
-            .args(["-e", &script])
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "display notification (item 2 of argv) with title (item 1 of argv)",
+                "-e",
+                "end run",
+                "--",
+                &title,
+                &body,
+            ])
             .spawn()
             .is_ok()
         {
@@ -1199,24 +1494,19 @@ fn get_user_profile() -> Option<serde_json::Value> {
         None
     };
 
-    if let Some(path) = file_to_read {
-        if let Ok(raw) = fs::read_to_string(path) {
-            return serde_json::from_str(&raw).ok();
-        }
-    }
-    None
+    file_to_read.and_then(|path| read_json_limited(&path))
 }
 
 #[tauri::command]
 fn save_user_profile(profile: serde_json::Value) -> bool {
+    let content = match serde_json::to_string_pretty(&profile) {
+        Ok(c) if c.len() as u64 <= security::MAX_STATE_BYTES => c,
+        _ => return false,
+    };
+
     let (new_dir, legacy_dir) = get_user_data_dirs();
     let _ = fs::create_dir_all(&new_dir);
     let new_file = new_dir.join("user_profile.json");
-
-    let content = match serde_json::to_string_pretty(&profile) {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
 
     let saved = fs::write(&new_file, &content).is_ok();
     if legacy_dir.exists() {
@@ -1240,24 +1530,19 @@ fn get_study_data() -> Option<serde_json::Value> {
         None
     };
 
-    if let Some(path) = file_to_read {
-        if let Ok(raw) = fs::read_to_string(path) {
-            return serde_json::from_str(&raw).ok();
-        }
-    }
-    None
+    file_to_read.and_then(|path| read_json_limited(&path))
 }
 
 #[tauri::command]
 fn save_study_data(data: serde_json::Value) -> bool {
+    let content = match serde_json::to_string_pretty(&data) {
+        Ok(c) if c.len() as u64 <= security::MAX_STATE_BYTES => c,
+        _ => return false,
+    };
+
     let (new_dir, legacy_dir) = get_user_data_dirs();
     let _ = fs::create_dir_all(&new_dir);
     let new_file = new_dir.join("study_data.json");
-
-    let content = match serde_json::to_string_pretty(&data) {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
 
     let saved = fs::write(&new_file, &content).is_ok();
     if legacy_dir.exists() {
@@ -1274,28 +1559,45 @@ async fn save_remix_file(
     folder_path: Option<String>,
 ) -> SaveRemixResponse {
     tauri::async_runtime::spawn_blocking(move || {
+        if buffer.is_empty() || buffer.len() as u64 > security::MAX_DOWNLOAD_BYTES {
+            return SaveRemixResponse {
+                success: false,
+                file_path: None,
+                filename: None,
+                error: Some("Remix file is empty or too large (max 100 MB)".to_string()),
+            };
+        }
+
         let target_folder = match folder_path {
             Some(f) if !f.trim().is_empty() => f,
             _ => get_default_songs_dir(),
         };
 
-        let target_path = Path::new(&target_folder);
-        if let Err(e) = fs::create_dir_all(target_path) {
-            return SaveRemixResponse {
-                success: false,
-                file_path: None,
-                filename: None,
-                error: Some(format!("Failed to create directory: {}", e)),
-            };
-        }
+        let target_path = match security::resolve_write_dir(&target_folder) {
+            Ok(path) => path,
+            Err(message) => {
+                return SaveRemixResponse {
+                    success: false,
+                    file_path: None,
+                    filename: None,
+                    error: Some(message),
+                }
+            }
+        };
 
         let safe_name = sanitize_audio_filename(&filename);
-        let file_full_path = target_path.join(&safe_name);
+        let file_full_path = security::unique_download_path(&target_path, &safe_name);
+        let final_filename = file_full_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&safe_name)
+            .to_string();
+
         match fs::write(&file_full_path, buffer) {
             Ok(_) => SaveRemixResponse {
                 success: true,
                 file_path: Some(file_full_path.to_string_lossy().to_string()),
-                filename: Some(safe_name),
+                filename: Some(final_filename),
                 error: None,
             },
             Err(e) => SaveRemixResponse {
@@ -1322,90 +1624,176 @@ async fn download_internet_song(
     artist: String,
     folder_path: Option<String>,
 ) -> DownloadResponse {
-    if url.trim().is_empty() {
-        return DownloadResponse {
-            success: false,
-            filename: None,
-            path: None,
-            error: Some("No URL provided".to_string()),
-        };
-    }
+    let parsed_url = match security::validate_https_url(
+        &url,
+        security::DOWNLOAD_HOSTS,
+        "download",
+    ) {
+        Ok(url) => url,
+        Err(message) => {
+            return DownloadResponse {
+                success: false,
+                filename: None,
+                path: None,
+                error: Some(message),
+            }
+        }
+    };
+
+    let safe_title = security::sanitize_filename_component(&security::sanitize_display_text(
+        &title, 200,
+    ));
+    let safe_artist = security::sanitize_filename_component(&security::sanitize_display_text(
+        &artist, 200,
+    ));
+    let safe_title = if safe_title.is_empty() {
+        "Track".to_string()
+    } else {
+        safe_title
+    };
+    let safe_artist = if safe_artist.is_empty() {
+        "Unknown Artist".to_string()
+    } else {
+        safe_artist
+    };
+
+    let path_lower = parsed_url.path().to_ascii_lowercase();
+    let ext = if path_lower.ends_with(".m4a") {
+        "m4a"
+    } else if path_lower.ends_with(".ogg") {
+        "ogg"
+    } else if path_lower.ends_with(".flac") {
+        "flac"
+    } else if path_lower.ends_with(".wav") {
+        "wav"
+    } else if path_lower.ends_with(".aac") {
+        "aac"
+    } else {
+        "mp3"
+    };
 
     tauri::async_runtime::spawn_blocking(move || {
-        let target_dir = match folder_path {
+        let requested_folder = match folder_path {
             Some(f) if !f.trim().is_empty() => f,
             _ => get_default_songs_dir(),
         };
-        let _ = fs::create_dir_all(&target_dir);
 
-        let safe_title = title.replace(['<', '>', ':', '"', '/', '\\', '|', '?', '*'], "_");
-        let safe_artist = artist.replace(['<', '>', ':', '"', '/', '\\', '|', '?', '*'], "_");
-
-        // Infer extension from URL when possible (iTunes previews are often .m4a!)
-        let url_lower = url.to_lowercase();
-        let ext = if url_lower.contains(".m4a") {
-            "m4a"
-        } else if url_lower.contains(".ogg") {
-            "ogg"
-        } else if url_lower.contains(".flac") {
-            "flac"
-        } else if url_lower.contains(".wav") {
-            "wav"
-        } else {
-            "mp3"
+        let target_dir = match security::resolve_write_dir(&requested_folder) {
+            Ok(path) => path,
+            Err(message) => {
+                return DownloadResponse {
+                    success: false,
+                    filename: None,
+                    path: None,
+                    error: Some(message),
+                }
+            }
         };
 
-        let filename = format!("{} - {}.{}", safe_artist.trim(), safe_title.trim(), ext);
-        let full_path = format!("{}/{}", target_dir, filename);
+        let filename = format!("{} - {}.{}", safe_artist, safe_title, ext);
+        let full_path = security::unique_download_path(&target_dir, &filename);
+        let full_path_string = full_path.to_string_lossy().to_string();
+        let part_filename = format!(
+            "{}.part",
+            full_path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("track")
+        );
+        let part_path = target_dir.join(part_filename);
+        let part_path_string = part_path.to_string_lossy().to_string();
+        let max_bytes = security::MAX_DOWNLOAD_BYTES.to_string();
 
         let output = Command::new("curl")
             .args([
                 "-L",
                 "--fail",
                 "-sS",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "--max-redirs",
+                "4",
+                "--connect-timeout",
+                "10",
                 "--max-time",
-                "120",
+                "180",
+                "--max-filesize",
+                &max_bytes,
                 "-o",
-                &full_path,
-                &url,
+                &part_path_string,
+                "--write-out",
+                "%{url_effective}",
+                "--",
+                parsed_url.as_str(),
             ])
             .output();
 
         match output {
             Ok(out) if out.status.success() => {
-                let ok_len = fs::metadata(&full_path).map(|m| m.len() > 0).unwrap_or(false);
-                if ok_len {
+                // Redirects are followed by curl, so verify the final URL is
+                // still on an allowlisted host before accepting the file.
+                let effective_url = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                let redirect_allowed = security::validate_https_url(
+                    &effective_url,
+                    security::DOWNLOAD_HOSTS,
+                    "download",
+                )
+                .is_ok();
+                let valid_size = fs::metadata(&part_path)
+                    .map(|meta| meta.len() > 0 && meta.len() <= security::MAX_DOWNLOAD_BYTES)
+                    .unwrap_or(false);
+                let valid_content =
+                    redirect_allowed && valid_size && security::has_audio_magic(&part_path);
+
+                if valid_content && fs::rename(&part_path, &full_path).is_ok() {
                     DownloadResponse {
                         success: true,
-                        filename: Some(filename),
-                        path: Some(full_path),
+                        filename: full_path
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .map(|name| name.to_string()),
+                        path: Some(full_path_string),
                         error: None,
                     }
                 } else {
-                    let _ = fs::remove_file(&full_path);
+                    let _ = fs::remove_file(&part_path);
                     DownloadResponse {
                         success: false,
                         filename: None,
                         path: None,
-                        error: Some("Downloaded file was empty".to_string()),
+                        error: Some(
+                            "Downloaded file was empty, too large, or not a supported audio file"
+                                .to_string(),
+                        ),
                     }
                 }
             }
             Ok(out) => {
-                let _ = fs::remove_file(&full_path);
+                let _ = fs::remove_file(&part_path);
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                let detail = security::sanitize_display_text(stderr.trim(), 300);
                 DownloadResponse {
                     success: false,
                     filename: None,
                     path: None,
-                    error: Some(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+                    error: Some(if detail.is_empty() {
+                        "Download failed".to_string()
+                    } else {
+                        detail
+                    }),
                 }
             }
-            Err(e) => DownloadResponse {
-                success: false,
-                filename: None,
-                path: None,
-                error: Some(format!("Download execution failed: {}", e)),
-            },
+            Err(e) => {
+                let _ = fs::remove_file(&part_path);
+                DownloadResponse {
+                    success: false,
+                    filename: None,
+                    path: None,
+                    error: Some(format!("Download execution failed: {}", e)),
+                }
+            }
         }
     })
     .await
@@ -1417,12 +1805,603 @@ async fn download_internet_song(
     })
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+pub struct YoutubeVideo {
+    pub id: String,
+    pub title: String,
+    pub channel: String,
+    #[serde(rename = "durationSec")]
+    pub duration_sec: u64,
+    #[serde(rename = "thumbnailUrl")]
+    pub thumbnail_url: Option<String>,
+    pub url: String,
+    #[serde(rename = "viewCount")]
+    pub view_count: Option<u64>,
+}
+
+fn ytdlp_not_found_message() -> String {
+    "yt-dlp is not installed. Install yt-dlp to search and download YouTube audio.".to_string()
+}
+
+/// Search YouTube via yt-dlp's `ytsearch` extractor. Uses `--flat-playlist` so
+/// there is no per-video format extraction (which keeps the search fast).
+#[tauri::command]
+async fn search_youtube(
+    query: String,
+    limit: Option<u32>,
+) -> Result<Vec<YoutubeVideo>, String> {
+    let trimmed = query.trim().to_string();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let max_results = limit.unwrap_or(12).clamp(1, 25);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let target = format!("ytsearch{}:{}", max_results, trimmed);
+        let output = ytdlp_command()
+            .args([
+                "--flat-playlist",
+                "--dump-json",
+                "--no-warnings",
+                "--ignore-errors",
+                "--socket-timeout",
+                "8",
+                "--retries",
+                "1",
+                &target,
+            ])
+            .output();
+
+        let output = match output {
+            Ok(out) => out,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Err(ytdlp_not_found_message());
+            }
+            Err(err) => return Err(format!("Failed to start yt-dlp: {}", err)),
+        };
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut videos: Vec<YoutubeVideo> = Vec::new();
+
+        for line in stdout.lines() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            let value: serde_json::Value = match serde_json::from_str(line) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+
+            let id = value
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            if id.is_empty() {
+                continue;
+            }
+
+            let title = value
+                .get("title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Untitled video")
+                .to_string();
+            let channel = value
+                .get("channel")
+                .or_else(|| value.get("uploader"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("YouTube")
+                .to_string();
+            let duration_sec = value
+                .get("duration")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0)
+                .max(0.0) as u64;
+            // Use the stable thumbnail host instead of the signed URLs that
+            // yt-dlp returns, so cached results keep working over time.
+            let thumbnail_url = Some(format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", id));
+            let url = value
+                .get("url")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| format!("https://www.youtube.com/watch?v={}", id));
+            let view_count = value.get("view_count").and_then(|v| v.as_u64());
+
+            videos.push(YoutubeVideo {
+                id,
+                title,
+                channel,
+                duration_sec,
+                thumbnail_url,
+                url,
+                view_count,
+            });
+        }
+
+        if videos.is_empty() && !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                "YouTube search failed. Check your connection or update yt-dlp.".to_string()
+            } else {
+                stderr
+            });
+        }
+
+        Ok(videos)
+    })
+    .await
+    .map_err(|err| format!("YouTube search task failed: {}", err))?
+}
+
+/// Download a YouTube video's audio track as MP3 using yt-dlp.
+#[tauri::command]
+async fn download_youtube_audio(
+    url: String,
+    title: String,
+    artist: String,
+    folder_path: Option<String>,
+) -> DownloadResponse {
+    let target_url = match security::validate_youtube_url(&url) {
+        Ok(url) => url.to_string(),
+        Err(message) => {
+            return DownloadResponse {
+                success: false,
+                filename: None,
+                path: None,
+                error: Some(message),
+            }
+        }
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let requested_folder = match folder_path {
+            Some(f) if !f.trim().is_empty() => f,
+            _ => get_default_songs_dir(),
+        };
+        let target_dir = match security::resolve_write_dir(&requested_folder) {
+            Ok(path) => path,
+            Err(message) => {
+                return DownloadResponse {
+                    success: false,
+                    filename: None,
+                    path: None,
+                    error: Some(message),
+                }
+            }
+        };
+
+        let safe_title = security::sanitize_filename_component(&security::sanitize_display_text(
+            &title, 200,
+        ));
+        let safe_artist = security::sanitize_filename_component(&security::sanitize_display_text(
+            &artist, 200,
+        ));
+        let safe_title = if safe_title.is_empty() {
+            "YouTube audio".to_string()
+        } else {
+            safe_title
+        };
+        let safe_artist = if safe_artist.is_empty() {
+            "YouTube".to_string()
+        } else {
+            safe_artist
+        };
+
+        let output_template = format!(
+            "{}/{} - {}.%(ext)s",
+            target_dir.to_string_lossy().replace('%', "%%"),
+            safe_artist,
+            safe_title
+        );
+        let ffmpeg = has_ffmpeg();
+        let mut args: Vec<String> = vec![
+            "--no-playlist".to_string(),
+            "--no-warnings".to_string(),
+            "--ignore-errors".to_string(),
+            "--socket-timeout".to_string(),
+            "15".to_string(),
+            "--retries".to_string(),
+            "2".to_string(),
+        ];
+
+        if ffmpeg {
+            args.extend([
+                "--extract-audio".to_string(),
+                "--audio-format".to_string(),
+                "mp3".to_string(),
+                "--audio-quality".to_string(),
+                "0".to_string(),
+            ]);
+            push_ffmpeg_location(&mut args);
+        } else {
+            // Without ffmpeg we cannot convert, but the best audio stream
+            // (usually M4A/WebM) is directly playable by the app.
+            args.extend([
+                "-f".to_string(),
+                "bestaudio[ext=m4a]/bestaudio".to_string(),
+            ]);
+        }
+
+        args.extend([
+            "-o".to_string(),
+            output_template.clone(),
+            "--print".to_string(),
+            "after_move:filepath".to_string(),
+            target_url.clone(),
+        ]);
+
+        let output = ytdlp_command().args(&args).output();
+
+        match output {
+            Ok(out) if out.status.success() => {
+                let printed = String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .last()
+                    .map(|line| line.to_string());
+
+                let prefix = format!("{} - {}.", safe_artist, safe_title);
+                let actual = printed
+                    .filter(|path| Path::new(path).is_file())
+                    .or_else(|| {
+                        find_newest_matching_file(&target_dir.to_string_lossy(), &prefix)
+                    });
+
+                match actual {
+                    Some(path) => match validate_downloaded_media(&path, &target_dir) {
+                        Ok(valid_path) => DownloadResponse {
+                            success: true,
+                            filename: Path::new(&valid_path)
+                                .file_name()
+                                .and_then(|name| name.to_str())
+                                .map(|name| name.to_string()),
+                            path: Some(valid_path),
+                            error: None,
+                        },
+                        Err(message) => DownloadResponse {
+                            success: false,
+                            filename: None,
+                            path: None,
+                            error: Some(message),
+                        },
+                    },
+                    None => DownloadResponse {
+                        success: false,
+                        filename: None,
+                        path: None,
+                        error: Some(
+                            "Download finished but the output audio file was not found".to_string(),
+                        ),
+                    },
+                }
+            }
+            Ok(out) => {
+                let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                DownloadResponse {
+                    success: false,
+                    filename: None,
+                    path: None,
+                    error: Some(if stderr.is_empty() {
+                        "YouTube download failed. Update yt-dlp and try again.".to_string()
+                    } else {
+                        stderr
+                    }),
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => DownloadResponse {
+                success: false,
+                filename: None,
+                path: None,
+                error: Some(ytdlp_not_found_message()),
+            },
+            Err(err) => DownloadResponse {
+                success: false,
+                filename: None,
+                path: None,
+                error: Some(format!("Download execution failed: {}", err)),
+            },
+        }
+    })
+    .await
+    .unwrap_or(DownloadResponse {
+        success: false,
+        filename: None,
+        path: None,
+        error: Some("YouTube download task failed".to_string()),
+    })
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+pub struct YoutubeStream {
+    pub url: String,
+    #[serde(rename = "audioUrl")]
+    pub audio_url: Option<String>,
+    #[serde(rename = "formatId")]
+    pub format_id: String,
+    pub kind: String,
+}
+
+/// Resolve direct YouTube stream URLs for in-app playback.
+/// `mode` is `"audio"` (default) or `"video"`. For video mode YouTube usually
+/// serves video and audio separately, so a second `audioUrl` is returned and
+/// the frontend plays them in sync.
+#[tauri::command]
+async fn resolve_youtube_stream(
+    url: String,
+    mode: Option<String>,
+) -> Result<YoutubeStream, String> {
+    let target_url = url.trim().to_string();
+    if !is_valid_youtube_url(&target_url) {
+        return Err("Invalid YouTube URL".to_string());
+    }
+
+    let kind = mode.unwrap_or_else(|| "audio".to_string());
+    let selector = if kind == "video" {
+        // Prefer H.264/AAC (MP4) so the in-app webview can decode it without
+        // extra codecs. Fall back to whatever YouTube offers.
+        "best[height<=720][ext=mp4]/bestvideo[height<=720][ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best"
+            .to_string()
+    } else {
+        "bestaudio[ext=m4a]/bestaudio/best".to_string()
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let output = ytdlp_command()
+            .args([
+                "--no-playlist",
+                "--no-warnings",
+                "--ignore-errors",
+                "--socket-timeout",
+                "10",
+                "--retries",
+                "1",
+                "-g",
+                "-f",
+                &selector,
+                &target_url,
+            ])
+            .output();
+
+        let output = match output {
+            Ok(out) => out,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Err(ytdlp_not_found_message());
+            }
+            Err(err) => return Err(format!("Failed to start yt-dlp: {}", err)),
+        };
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                "Could not resolve the YouTube stream. Update yt-dlp and try again.".to_string()
+            } else {
+                stderr
+            });
+        }
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let urls: Vec<&str> = stdout
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.starts_with("https://"))
+            .collect();
+
+        if urls.is_empty() {
+            return Err("YouTube did not return a playable stream URL".to_string());
+        }
+
+        if kind == "video" && urls.len() > 1 {
+            // Separate video/audio streams (most common for modern YouTube).
+            Ok(YoutubeStream {
+                url: urls[0].to_string(),
+                audio_url: Some(urls[1].to_string()),
+                format_id: String::new(),
+                kind,
+            })
+        } else {
+            Ok(YoutubeStream {
+                url: urls[0].to_string(),
+                audio_url: None,
+                format_id: String::new(),
+                kind,
+            })
+        }
+    })
+    .await
+    .map_err(|err| format!("YouTube stream task failed: {}", err))?
+}
+
+/// Download a YouTube video as MP4 at (up to) the requested resolution.
+#[tauri::command]
+async fn download_youtube_video(
+    url: String,
+    title: String,
+    artist: String,
+    folder_path: Option<String>,
+    max_height: Option<u32>,
+) -> DownloadResponse {
+    let target_url = match security::validate_youtube_url(&url) {
+        Ok(url) => url.to_string(),
+        Err(message) => {
+            return DownloadResponse {
+                success: false,
+                filename: None,
+                path: None,
+                error: Some(message),
+            }
+        }
+    };
+
+    if !has_ffmpeg() {
+        return DownloadResponse {
+            success: false,
+            filename: None,
+            path: None,
+            error: Some(
+                "Video downloads with audio require ffmpeg. Choose Audio only, or install ffmpeg."
+                    .to_string(),
+            ),
+        };
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let requested_folder = match folder_path {
+            Some(f) if !f.trim().is_empty() => f,
+            _ => get_default_songs_dir(),
+        };
+        let target_dir = match security::resolve_write_dir(&requested_folder) {
+            Ok(path) => path,
+            Err(message) => {
+                return DownloadResponse {
+                    success: false,
+                    filename: None,
+                    path: None,
+                    error: Some(message),
+                }
+            }
+        };
+
+        let safe_title = security::sanitize_filename_component(&security::sanitize_display_text(
+            &title, 200,
+        ));
+        let safe_artist = security::sanitize_filename_component(&security::sanitize_display_text(
+            &artist, 200,
+        ));
+        let safe_title = if safe_title.is_empty() {
+            "YouTube video".to_string()
+        } else {
+            safe_title
+        };
+        let safe_artist = if safe_artist.is_empty() {
+            "YouTube".to_string()
+        } else {
+            safe_artist
+        };
+
+        let height = max_height.map(|value| value.clamp(144, 4320));
+        let selector = match height {
+            Some(h) => format!("bestvideo[height<={}]+bestaudio/best[height<={}]", h, h),
+            None => "bestvideo+bestaudio/best".to_string(),
+        };
+        let label = height
+            .map(|h| format!("{}p", h))
+            .unwrap_or_else(|| "best".to_string());
+        let output_template = format!(
+            "{}/{} - {} [{}].%(ext)s",
+            target_dir.to_string_lossy().replace('%', "%%"),
+            safe_artist,
+            safe_title,
+            label
+        );
+
+        let mut args: Vec<String> = vec![
+            "--no-playlist".to_string(),
+            "--no-warnings".to_string(),
+            "--ignore-errors".to_string(),
+            "--socket-timeout".to_string(),
+            "20".to_string(),
+            "--retries".to_string(),
+            "2".to_string(),
+            "-f".to_string(),
+            selector,
+            "--merge-output-format".to_string(),
+            "mp4".to_string(),
+            "-o".to_string(),
+            output_template.clone(),
+            "--print".to_string(),
+            "after_move:filepath".to_string(),
+            target_url.clone(),
+        ];
+        push_ffmpeg_location(&mut args);
+
+        let output = ytdlp_command().args(&args).output();
+
+        match output {
+            Ok(out) if out.status.success() => {
+                let printed = String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .last()
+                    .map(|line| line.to_string());
+                let prefix = format!("{} - {} [{}].", safe_artist, safe_title, label);
+                let actual = printed
+                    .filter(|path| Path::new(path).is_file())
+                    .or_else(|| {
+                        find_newest_matching_file(&target_dir.to_string_lossy(), &prefix)
+                    });
+
+                match actual {
+                    Some(path) => match validate_downloaded_media(&path, &target_dir) {
+                        Ok(valid_path) => DownloadResponse {
+                            success: true,
+                            filename: Path::new(&valid_path)
+                                .file_name()
+                                .and_then(|name| name.to_str())
+                                .map(|name| name.to_string()),
+                            path: Some(valid_path),
+                            error: None,
+                        },
+                        Err(message) => DownloadResponse {
+                            success: false,
+                            filename: None,
+                            path: None,
+                            error: Some(message),
+                        },
+                    },
+                    None => DownloadResponse {
+                        success: false,
+                        filename: None,
+                        path: None,
+                        error: Some(
+                            "Download finished but the video output file was not found".to_string(),
+                        ),
+                    },
+                }
+            }
+            Ok(out) => {
+                let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                DownloadResponse {
+                    success: false,
+                    filename: None,
+                    path: None,
+                    error: Some(if stderr.is_empty() {
+                        "YouTube video download failed. Update yt-dlp and try again.".to_string()
+                    } else {
+                        stderr
+                    }),
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => DownloadResponse {
+                success: false,
+                filename: None,
+                path: None,
+                error: Some(ytdlp_not_found_message()),
+            },
+            Err(err) => DownloadResponse {
+                success: false,
+                filename: None,
+                path: None,
+                error: Some(format!("Download execution failed: {}", err)),
+            },
+        }
+    })
+    .await
+    .unwrap_or(DownloadResponse {
+        success: false,
+        filename: None,
+        path: None,
+        error: Some("YouTube video download task failed".to_string()),
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let media_port = start_media_http_server();
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
             app.manage(MediaServerState { port: media_port });
             Ok(())
@@ -1437,12 +2416,12 @@ pub fn run() {
             let decoded_path = url_decode(raw_path);
             let path_obj = Path::new(&decoded_path);
 
-            if !path_obj.exists() || !path_obj.is_file() {
+            if !security::is_allowed_media_file(path_obj) {
                 resp.respond(
                     Response::builder()
-                        .status(StatusCode::NOT_FOUND)
+                        .status(StatusCode::FORBIDDEN)
                         .header("Access-Control-Allow-Origin", "*")
-                        .body(b"Media Not Found".to_vec())
+                        .body(b"Media path is not allowed".to_vec())
                         .unwrap(),
                 );
                 return;
@@ -1560,7 +2539,11 @@ pub fn run() {
             get_study_data,
             save_study_data,
             save_remix_file,
-            download_internet_song
+            download_internet_song,
+            search_youtube,
+            resolve_youtube_stream,
+            download_youtube_audio,
+            download_youtube_video
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

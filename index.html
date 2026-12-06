@@ -21,7 +21,7 @@
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self' 'unsafe-inline' 'unsafe-eval' asset: media: blob: data: http: https:; connect-src 'self' https://lrclib.net https://api.lyrics.ovh https://itunes.apple.com https://archive.org http: https: ws: wss:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https: http: asset: media:; media-src 'self' data: blob: media: http: https: asset:; font-src 'self' data: https://fonts.gstatic.com;"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: data: https: http://127.0.0.1:*; connect-src 'self' ipc: http://ipc.localhost https: http://127.0.0.1:* ws: wss:; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     />
   </head>
 

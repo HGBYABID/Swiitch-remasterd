@@ -18,6 +18,7 @@ import {
   MindMapData,
   SongPlayRecord,
   UserActivityLog,
+  OnlineMusicTrack,
 } from "./types";
 import { audioEngine } from "./audioEngine";
 import {
@@ -52,6 +53,7 @@ import { MindMapStudio } from "./components/MindMapStudio";
 import { LyricsPanel } from "./components/LyricsPanel";
 import { GoalManager } from "./components/GoalManager";
 import { NamidaPlayer } from "./components/NamidaPlayer";
+import { VideoPlay, type VideoPlayRequest } from "./components/VideoPlay";
 
 import switchHumanSound from "./assets/switch.mp3";
 import switchHollowSound from "./assets/switch_zangetsu.mp3";
@@ -141,6 +143,7 @@ export default function App() {
           "analytics",
           "music",
           "namida",
+          "videoplay",
           "remix",
           "cinematic",
           "calculator",
@@ -153,6 +156,16 @@ export default function App() {
     }
     return "dashboard";
   });
+
+  const [videoPlayRequest, setVideoPlayRequest] =
+    useState<VideoPlayRequest | null>(null);
+  const videoPlayKeyRef = useRef(0);
+
+  const openVideoPlay = (track: OnlineMusicTrack) => {
+    videoPlayKeyRef.current += 1;
+    setVideoPlayRequest({ key: videoPlayKeyRef.current, track });
+    setActiveTab("videoplay");
+  };
 
   const [customThemes, setCustomThemes] = useState<ThemeConfig[]>(() => {
     try {
@@ -2705,6 +2718,22 @@ export default function App() {
             <span className="nav-label-text">Discover</span>
           </button>
 
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeTab === "videoplay" ? "active" : ""}`}
+            onClick={() => {
+              setVideoPlayRequest(null);
+              setActiveTab("videoplay");
+            }}
+            title="Watch YouTube videos inside Switch"
+          >
+            <VideoIcon size={16} />
+            <span className="nav-label-text">Video Play</span>
+            {activeTab === "videoplay" && (
+              <span className="sidebar-live-wave-dot" />
+            )}
+          </button>
+
           <span className="sidebar-group-title sidebar-group-spaced">
             Tools
           </span>
@@ -2785,7 +2814,9 @@ export default function App() {
                                     ? "Library"
                                     : activeTab === "namida"
                                       ? "Discover"
-                                      : activeTab === "remix"
+                                      : activeTab === "videoplay"
+                                        ? "Video Play"
+                                        : activeTab === "remix"
                                         ? "Remix Lab"
                                         : activeTab === "cinematic"
                                           ? "Cinema"
@@ -3568,7 +3599,19 @@ export default function App() {
               onRefreshLocalSongs={() => {
                 void loadSongs();
               }}
+              onOpenVideoPlay={openVideoPlay}
               isHollowMode={isHollowMode}
+            />
+          )}
+
+          {activeTab === "videoplay" && (
+            <VideoPlay
+              initialRequest={videoPlayRequest}
+              folderPath={currentFolder}
+              isHollowMode={isHollowMode}
+              onDownloadComplete={() => {
+                void loadSongs();
+              }}
             />
           )}
         </main>
