@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   SongItem,
   Subject,
@@ -13,8 +13,6 @@ import {
   findThemeById,
 } from "./themes";
 import { ambientEngine } from "./utils/ambientSoundscapes";
-import { Visualizer } from "./components/Visualizer";
-import { VinylDisc } from "./components/VinylDisc";
 import { SoundSettings } from "./components/SoundSettings";
 import { Dashboard } from "./components/Dashboard";
 import { Pomodoro } from "./components/Pomodoro";
@@ -35,6 +33,9 @@ import { GoalManager } from "./components/GoalManager";
 import { NamidaPlayer } from "./components/NamidaPlayer";
 import { VideoPlay } from "./components/VideoPlay";
 import { Sidebar } from "./components/Sidebar";
+import { MusicLibrary } from "./components/MusicLibrary";
+import { BottomPlayer } from "./components/BottomPlayer";
+import { TopBar } from "./components/TopBar";
 import { useUIStore } from "./store/useUIStore";
 import { useMusicStore } from "./store/useMusicStore";
 import { useStudyStore } from "./store/useStudyStore";
@@ -45,24 +46,6 @@ import { useWorkspaceBackup } from "./hooks/useWorkspaceBackup";
 
 import switchHumanSound from "./assets/switch.mp3";
 import switchHollowSound from "./assets/switch_zangetsu.mp3";
-import {
-  PlayIcon,
-  PauseIcon,
-  SkipBackIcon,
-  SkipForwardIcon,
-  ShuffleIcon,
-  LoopIcon,
-  VolumeIcon,
-  EqualizerIcon,
-  FolderIcon,
-  RefreshIcon,
-  SearchIcon,
-  MusicIcon,
-  PaletteIcon,
-  HeartIcon,
-  LyricsIcon,
-} from "./components/Icons";
-import { getTrackVisualTheme, formatTime } from "./utils/artUtils";
 import "./assets/main.css";
 
 export default function App() {
@@ -121,9 +104,6 @@ export default function App() {
   const setActiveTaskId = useStudyStore((state) => state.setActiveTaskId);
   const activeGoalId = useStudyStore((state) => state.activeGoalId);
   const setActiveGoalId = useStudyStore((state) => state.setActiveGoalId);
-  const lastCompletedPrompt = useStudyStore(
-    (state) => state.lastCompletedPrompt,
-  );
   const setLastCompletedPrompt = useStudyStore(
     (state) => state.setLastCompletedPrompt,
   );
@@ -186,22 +166,7 @@ export default function App() {
   // Music library and playback state (Phase 2 of the store refactor)
   const songs = useMusicStore((state) => state.songs);
   const currentFolder = useMusicStore((state) => state.currentFolder);
-  const isLoadingSongs = useMusicStore((state) => state.isLoadingSongs);
-  const appNotice = useUIStore((state) => state.appNotice);
-  const setAppNotice = useUIStore((state) => state.setAppNotice);
   const showNotice = useUIStore((state) => state.showNotice);
-  const musicSearchQuery = useMusicStore((state) => state.musicSearchQuery);
-  const setMusicSearchQuery = useMusicStore(
-    (state) => state.setMusicSearchQuery,
-  );
-  const musicFormatFilter = useMusicStore((state) => state.musicFormatFilter);
-  const setMusicFormatFilter = useMusicStore(
-    (state) => state.setMusicFormatFilter,
-  );
-  const musicSortBy = useMusicStore((state) => state.musicSortBy);
-  const setMusicSortBy = useMusicStore((state) => state.setMusicSortBy);
-  const favorites = useMusicStore((state) => state.favorites);
-  const toggleFavoriteId = useMusicStore((state) => state.toggleFavorite);
 
   const isPlaying = useMusicStore((state) => state.isPlaying);
   const currentTime = useMusicStore((state) => state.currentTime);
@@ -215,8 +180,6 @@ export default function App() {
   const setPlaybackRate = useMusicStore((state) => state.setPlaybackRate);
   const preservesPitch = useMusicStore((state) => state.preservesPitch);
   const setPreservesPitch = useMusicStore((state) => state.setPreservesPitch);
-  const visualizerMode = useMusicStore((state) => state.visualizerMode);
-  const setVisualizerMode = useMusicStore((state) => state.setVisualizerMode);
   const bumpAudioSettingsRev = useMusicStore(
     (state) => state.bumpAudioSettingsRev,
   );
@@ -464,11 +427,6 @@ export default function App() {
     onListeningTick: handleListeningTick,
   });
 
-  const toggleFavorite = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    toggleFavoriteId(id);
-  };
-
   // Add / Delete Subject Handlers
   const handleAddSubject = (name: string, color: string) => {
     const newSub: Subject = {
@@ -700,40 +658,6 @@ export default function App() {
     onVolumeChange: handleVolumeChange,
   });
 
-  // Filter & Sort Songs in Music Tab
-  const filteredSongs = useMemo(() => {
-    return songs
-      .filter((song) => {
-        if (musicSearchQuery) {
-          const q = musicSearchQuery.toLowerCase();
-          const matches =
-            song.title.toLowerCase().includes(q) ||
-            song.artist.toLowerCase().includes(q) ||
-            song.filename.toLowerCase().includes(q);
-          if (!matches) return false;
-        }
-
-        if (musicFormatFilter === "MP3") return song.extension === "MP3";
-        if (musicFormatFilter === "M4A") return song.extension === "M4A";
-        if (musicFormatFilter === "favorites") return favorites.has(song.id);
-
-        return true;
-      })
-      .sort((a, b) => {
-        if (musicSortBy === "title") return a.title.localeCompare(b.title);
-        if (musicSortBy === "artist") return a.artist.localeCompare(b.artist);
-        if (musicSortBy === "size") return b.size - a.size;
-        return 0;
-      });
-  }, [songs, musicSearchQuery, musicFormatFilter, musicSortBy, favorites]);
-
-  // Track Artwork Visual Theme
-  const currentArtTheme = useMemo(() => {
-    return currentSong
-      ? getTrackVisualTheme(currentSong.title || currentSong.filename)
-      : null;
-  }, [currentSong]);
-
   // Real Task Handlers (Requirements 5 & 8)
   const handleAddTask = (taskData: Omit<TaskItem, "id" | "createdAt">) => {
     const newTask: TaskItem = {
@@ -783,6 +707,40 @@ export default function App() {
     );
   };
 
+  const handleAdvanceGoal = (goalId: string) => {
+    setGoals((prev) =>
+      prev.map((g) => {
+        if (g.id !== goalId) return g;
+        if (g.milestones && g.milestones.length > 0) {
+          let updatedOne = false;
+          const nextMs = g.milestones.map((m) => {
+            if (!m.completed && !updatedOne) {
+              updatedOne = true;
+              return { ...m, completed: true };
+            }
+            return m;
+          });
+          const doneCount = nextMs.filter((m) => m.completed).length;
+          const pct = Math.round((doneCount / nextMs.length) * 100);
+          return {
+            ...g,
+            milestones: nextMs,
+            progress: pct,
+            completed: pct >= 100,
+            completedAt: pct >= 100 ? g.completedAt || Date.now() : undefined,
+          };
+        }
+        const nextPct = Math.min(100, g.progress + 15);
+        return {
+          ...g,
+          progress: nextPct,
+          completed: nextPct >= 100,
+          completedAt: nextPct >= 100 ? g.completedAt || Date.now() : undefined,
+        };
+      }),
+    );
+  };
+
   const handleDeleteTask = (taskId: string) => {
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
   };
@@ -820,284 +778,13 @@ export default function App() {
       <Sidebar />
 
       <div className="startup-main-wrapper">
-        <header className="startup-top-bar">
-          <div className="topbar-left-cluster">
-            <div className="topbar-breadcrumb">
-              <span className="topbar-brand-crumb">Switch</span>
-              <span className="topbar-crumb-sep">/</span>
-              <span className="view-breadcrumb-title">
-                {activeTab === "dashboard"
-                  ? "Overview"
-                  : activeTab === "pomodoro"
-                    ? "Pomodoro"
-                    : activeTab === "stopwatch"
-                      ? "Stopwatch"
-                      : activeTab === "timer"
-                        ? "Countdown"
-                        : activeTab === "forest"
-                          ? "Forest"
-                          : activeTab === "tasks"
-                            ? "Tasks"
-                            : activeTab === "goals"
-                              ? "Goals"
-                              : activeTab === "mindmaps"
-                                ? "Mind Maps"
-                                : activeTab === "analytics"
-                                  ? "Analytics"
-                                  : activeTab === "music"
-                                    ? "Library"
-                                    : activeTab === "namida"
-                                      ? "Discover"
-                                      : activeTab === "videoplay"
-                                        ? "Video Play"
-                                        : activeTab === "remix"
-                                        ? "Remix Lab"
-                                        : activeTab === "cinematic"
-                                          ? "Cinema"
-                                          : "Calculator"}
-              </span>
-            </div>
-
-            {currentSubject && (
-              <button
-                type="button"
-                className="topbar-subject-tag"
-                onClick={() => setIsSubjectModalOpen(true)}
-                title="Switch active subject"
-              >
-                <span
-                  className="subject-dot"
-                  style={{ backgroundColor: currentSubject.color }}
-                />
-                <span>{currentSubject.name}</span>
-              </button>
-            )}
-          </div>
-
-          <div className="topbar-center-pill">
-            <span className="pill-text-primary">
-              Target <strong>{dailyGoalHours}h</strong>
-            </span>
-            <span className="pill-divider">/</span>
-            <span className="pill-text-sub">
-              {(totalStudyMinutes / 60).toFixed(1)}h logged
-            </span>
-          </div>
-
-          <div className="topbar-right-tools">
-            <button
-              type="button"
-              className={`topbar-persona-toggle ${isHollowMode ? "hollow" : ""}`}
-              onClick={handleToggleSwitch}
-              title={
-                isHollowMode ? "Switch to Human mode" : "Switch to Hollow mode"
-              }
-            >
-              <span className="persona-toggle-indicator" />
-              <span className="persona-toggle-mode">
-                {isHollowMode ? "Hollow" : "Human"}
-              </span>
-              {userProfile && (
-                <span className="persona-toggle-user">
-                  {isHollowMode
-                    ? userProfile.hollowName
-                    : userProfile.humanName}
-                </span>
-              )}
-            </button>
-
-            {(swIsRunning || pomoIsRunning || cdIsRunning) && (
-              <button
-                type="button"
-                className="topbar-live-timer-indicator"
-                onClick={() =>
-                  setActiveTab(
-                    swIsRunning
-                      ? "stopwatch"
-                      : pomoIsRunning
-                        ? "pomodoro"
-                        : "timer",
-                  )
-                }
-                title="Active timer running. Click to view."
-              >
-                <span className="live-pulse-dot" />
-                <span className="live-timer-text">
-                  {swIsRunning
-                    ? `${Math.floor(swElapsedMs / 60000)}:${String(Math.floor((swElapsedMs % 60000) / 1000)).padStart(2, "0")}`
-                    : pomoIsRunning
-                      ? `${Math.floor(pomoTimeLeft / 60)}:${String(pomoTimeLeft % 60).padStart(2, "0")}`
-                      : `${Math.floor(cdSecondsRemaining / 60)}:${String(cdSecondsRemaining % 60).padStart(2, "0")}`}
-                </span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              className="topbar-quick-action-btn primary"
-              onClick={() => setActiveTab("pomodoro")}
-            >
-              <span>Start Focus</span>
-            </button>
-
-            <button
-              type="button"
-              className="topbar-icon-btn"
-              onClick={() => setIsThemeModalOpen(true)}
-              title="Preferences"
-            >
-              <PaletteIcon size={16} />
-            </button>
-
-            <button
-              type="button"
-              className="topbar-icon-btn"
-              onClick={() => setIsSoundSettingsOpen(true)}
-              title="Sound & EQ"
-            >
-              <EqualizerIcon size={16} />
-            </button>
-          </div>
-        </header>
-
-        {audioError && activeTab !== "cinematic" && (
-          <div className="audio-error-banner" role="alert">
-            <span>{audioError}</span>
-            <button type="button" onClick={() => setAudioError(null)}>
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {appNotice && activeTab !== "cinematic" && (
-          <div
-            className="audio-error-banner"
-            role="status"
-            style={
-              appNotice.tone === "success"
-                ? {
-                    background: "rgba(16, 185, 129, 0.12)",
-                    borderColor: "rgba(16, 185, 129, 0.35)",
-                    color: "#6ee7b7",
-                  }
-                : appNotice.tone === "info"
-                  ? {
-                      background: "var(--accent-muted)",
-                      borderColor: "var(--accent-primary)",
-                      color: "var(--text-main)",
-                    }
-                  : undefined
-            }
-          >
-            <span>{appNotice.text}</span>
-            <button type="button" onClick={() => setAppNotice(null)}>
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {lastCompletedPrompt && (
-          <div
-            role="status"
-            style={{
-              position: "fixed",
-              bottom: "92px",
-              right: "24px",
-              zIndex: 75,
-              maxWidth: "420px",
-              padding: "12px 14px",
-              borderRadius: "8px",
-              background: "var(--bg-card)",
-              border: "1px solid var(--accent-primary)",
-              boxShadow: "0 14px 32px rgba(0, 0, 0, 0.45)",
-              color: "var(--text-main)",
-              display: "flex",
-              flexDirection: "column",
-              gap: "8px",
-              fontSize: "12px",
-            }}
-          >
-            <span style={{ fontWeight: 600 }}>
-              Logged {lastCompletedPrompt.durationMinutes}m
-              {lastCompletedPrompt.taskTitle
-                ? ` on "${lastCompletedPrompt.taskTitle}"`
-                : ""}
-              .
-            </span>
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              {lastCompletedPrompt.taskId && (
-                <button
-                  type="button"
-                  className="btn-primary"
-                  style={{ padding: "4px 10px", fontSize: "11px" }}
-                  onClick={() => {
-                    const t = tasks.find(
-                      (item) => item.id === lastCompletedPrompt.taskId,
-                    );
-                    if (t && !t.completed) handleToggleTask(t.id);
-                    setActiveTaskId("");
-                    setLastCompletedPrompt(null);
-                  }}
-                >
-                  Mark Task Done
-                </button>
-              )}
-              {lastCompletedPrompt.goalId && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  style={{ padding: "4px 10px", fontSize: "11px" }}
-                  onClick={() => {
-                    const gId = lastCompletedPrompt.goalId!;
-                    setGoals((prev) =>
-                      prev.map((g) => {
-                        if (g.id !== gId) return g;
-                        if (g.milestones && g.milestones.length > 0) {
-                          let updatedOne = false;
-                          const nextMs = g.milestones.map((m) => {
-                            if (!m.completed && !updatedOne) {
-                              updatedOne = true;
-                              return { ...m, completed: true };
-                            }
-                            return m;
-                          });
-                          const doneCount = nextMs.filter((m) => m.completed).length;
-                          const pct = Math.round((doneCount / nextMs.length) * 100);
-                          return {
-                            ...g,
-                            milestones: nextMs,
-                            progress: pct,
-                            completed: pct >= 100,
-                            completedAt: pct >= 100 ? g.completedAt || Date.now() : undefined,
-                          };
-                        }
-                        const nextPct = Math.min(100, g.progress + 15);
-                        return {
-                          ...g,
-                          progress: nextPct,
-                          completed: nextPct >= 100,
-                          completedAt:
-                            nextPct >= 100 ? g.completedAt || Date.now() : undefined,
-                        };
-                      }),
-                    );
-                    setLastCompletedPrompt(null);
-                  }}
-                >
-                  Advance Goal
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ padding: "4px 10px", fontSize: "11px" }}
-                onClick={() => setLastCompletedPrompt(null)}
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
-        )}
+        <TopBar
+          audioError={audioError}
+          onDismissAudioError={() => setAudioError(null)}
+          onToggleTask={handleToggleTask}
+          onAdvanceGoal={handleAdvanceGoal}
+          onToggleSwitch={handleToggleSwitch}
+        />
 
         <main
           className={`startup-workspace-scroll ${activeTab === "cinematic" ? "cinematic-active-mode" : ""}`}
@@ -1274,239 +961,11 @@ export default function App() {
           )}
 
           {activeTab === "music" && (
-            <div className="music-tab-view">
-              {/* Top Toolbar */}
-              <div className="music-toolbar">
-                <div className="music-search-wrap">
-                  <SearchIcon size={16} className="search-icon-inside" />
-                  <input
-                    type="text"
-                    placeholder="Search tracks, artists..."
-                    value={musicSearchQuery}
-                    onChange={(e) => setMusicSearchQuery(e.target.value)}
-                    className="music-search-input"
-                  />
-                </div>
-
-                {/* Filter Chips */}
-                <div className="music-filter-chips">
-                  {(["all", "MP3", "M4A", "favorites"] as const).map(
-                    (filter) => (
-                      <button
-                        key={filter}
-                        type="button"
-                        className={`filter-chip ${musicFormatFilter === filter ? "active" : ""}`}
-                        onClick={() => setMusicFormatFilter(filter)}
-                      >
-                        {filter === "all"
-                          ? "All"
-                          : filter === "favorites"
-                            ? "Favorites"
-                            : filter}
-                      </button>
-                    ),
-                  )}
-                </div>
-
-                {/* Folder Selector, Lyrics and Refresh */}
-                <div className="music-folder-controls">
-                  <button
-                    type="button"
-                    className={`secondary-pill-btn ${isLyricsOpen ? "active" : ""}`}
-                    onClick={() => setIsLyricsOpen(!isLyricsOpen)}
-                    title={
-                      isLyricsOpen ? "Hide lyrics panel" : "Show lyrics panel"
-                    }
-                  >
-                    <LyricsIcon size={15} />
-                    <span>{isLyricsOpen ? "Hide Lyrics" : "Show Lyrics"}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="secondary-pill-btn"
-                    onClick={handleSelectFolder}
-                    title={currentFolder}
-                  >
-                    <FolderIcon size={15} />
-                    <span>Browse Folder</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="secondary-pill-btn icon-only"
-                    onClick={() => loadSongs()}
-                    title="Reload folder"
-                  >
-                    <RefreshIcon size={15} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Split View */}
-              <div className="music-split-layout">
-                {/* Left Vinyl Artwork & Realtime Spectrum */}
-                <div className="music-nowplaying-card">
-                  <div className="card-artwork-banner">
-                    <VinylDisc
-                      isPlaying={isPlaying}
-                      artBg={currentArtTheme?.bg}
-                      title={currentSong?.title}
-                      artist={currentSong?.artist}
-                      size={172}
-                    />
-                  </div>
-
-                  <div className="nowplaying-details">
-                    <h3 className="nowplaying-title">
-                      {currentSong ? currentSong.title : "No track selected"}
-                    </h3>
-                    <p className="nowplaying-artist">
-                      {currentSong
-                        ? currentSong.artist
-                        : "Select a track from the library"}
-                    </p>
-                  </div>
-
-                  {/* Realtime Audio Visualizer */}
-                  <div className="embedded-visualizer-container">
-                    <div className="visualizer-header-row">
-                      <span className="visualizer-label">
-                        Realtime Spectrum
-                      </span>
-                      <button
-                        type="button"
-                        className="visualizer-mode-toggle"
-                        onClick={() =>
-                          setVisualizerMode(
-                            visualizerMode === "bars" ? "wave" : "bars",
-                          )
-                        }
-                      >
-                        {visualizerMode === "bars" ? "Waveform" : "Bars"}
-                      </button>
-                    </div>
-                    <Visualizer isPlaying={isPlaying} mode={visualizerMode} />
-                  </div>
-                </div>
-
-                {/* Right Tracks List Table */}
-                <div className="music-tracks-container">
-                  <div className="tracks-header-row">
-                    <span className="th-col col-idx">#</span>
-                    <span
-                      className="th-col col-title"
-                      style={{ cursor: "pointer" }}
-                      onClick={() => setMusicSortBy("title")}
-                      title="Sort by Title"
-                    >
-                      Title {musicSortBy === "title" ? "•" : ""}
-                    </span>
-                    <span
-                      className="th-col col-artist"
-                      style={{ cursor: "pointer" }}
-                      onClick={() => setMusicSortBy("artist")}
-                      title="Sort by Artist"
-                    >
-                      Artist {musicSortBy === "artist" ? "•" : ""}
-                    </span>
-                    <span
-                      className="th-col col-size"
-                      style={{ cursor: "pointer" }}
-                      onClick={() => setMusicSortBy("size")}
-                      title="Sort by Size"
-                    >
-                      Size {musicSortBy === "size" ? "•" : ""}
-                    </span>
-                    <span className="th-col col-fav">Fav</span>
-                  </div>
-
-                  {isLoadingSongs ? (
-                    <div className="tracks-loading-state">
-                      <RefreshIcon size={24} className="spinning-icon" />
-                      <p>Loading tracks from library...</p>
-                    </div>
-                  ) : filteredSongs.length === 0 ? (
-                    <div className="tracks-empty-state">
-                      <MusicIcon size={36} color="var(--text-muted)" />
-                      <p>No audio files found matching criteria.</p>
-                      <button
-                        type="button"
-                        className="secondary-pill-btn"
-                        onClick={handleSelectFolder}
-                      >
-                        Select another folder
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="tracks-scroll-list">
-                      {filteredSongs.map((song, idx) => {
-                        const isCurrent = currentSong?.id === song.id;
-                        const isFav = favorites.has(song.id);
-
-                        return (
-                          <div
-                            key={song.id}
-                            className={`track-item-row ${isCurrent ? "active-playing" : ""}`}
-                            onClick={() => {
-                              const originalIdx = songs.findIndex(
-                                (s) => s.id === song.id,
-                              );
-                              if (originalIdx !== -1)
-                                playSongAtIndex(originalIdx);
-                            }}
-                          >
-                            <span className="col-idx">
-                              {isCurrent && isPlaying ? (
-                                <span className="track-equalizer-bar" />
-                              ) : (
-                                idx + 1
-                              )}
-                            </span>
-
-                            <div className="col-title track-title-group">
-                              <span className="track-title-text">
-                                {song.title}
-                              </span>
-                              <span className="track-badge-ext">
-                                {song.extension}
-                              </span>
-                            </div>
-
-                            <span className="col-artist">{song.artist}</span>
-
-                            <span className="col-size">
-                              {song.sizeFormatted}
-                            </span>
-
-                            <div className="col-fav">
-                              <button
-                                type="button"
-                                className={`fav-button ${isFav ? "favorited" : ""}`}
-                                onClick={(e) => toggleFavorite(song.id, e)}
-                                title={
-                                  isFav
-                                    ? "Remove from favorites"
-                                    : "Add to favorites"
-                                }
-                              >
-                                <HeartIcon
-                                  size={15}
-                                  filled={isFav}
-                                  color={
-                                    isFav ? "#f43f5e" : "var(--text-muted)"
-                                  }
-                                />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+            <MusicLibrary
+              onSelectFolder={handleSelectFolder}
+              onReload={() => loadSongs()}
+              onPlaySongAtIndex={playSongAtIndex}
+            />
           )}
 
           {activeTab === "remix" && (
@@ -1646,177 +1105,15 @@ export default function App() {
           )}
         </main>
 
-        {/* =========================================================================
-            FLOATING DOCKED BOTTOM PLAYER BAR (Image 2 Luxury Floating Dock Style)
-            ========================================================================= */}
-        {activeTab !== "cinematic" && layoutSettings.showBottomPlayer && (
-          <footer className="docked-floating-player">
-            {/* Track Thumbnail & Titles */}
-            <div
-              className="docked-track-meta"
-              onClick={() => setActiveTab("music")}
-            >
-              <div
-                className={`docked-thumb ${isPlaying ? "docked-thumb-spin" : ""}`}
-                style={{
-                  background: currentArtTheme
-                    ? currentArtTheme.bg
-                    : "linear-gradient(135deg, var(--accent-primary) 0%, #1e1b4b 100%)",
-                }}
-              >
-                <MusicIcon size={18} color="#ffffff" />
-              </div>
-              <div className="docked-text">
-                <span className="docked-title">
-                  {currentSong ? currentSong.title : "No track selected"}
-                </span>
-                <span className="docked-artist">
-                  {currentSong
-                    ? currentSong.artist
-                    : "Select a song from library"}
-                </span>
-              </div>
-            </div>
-
-            {/* Center Controls & Progress Bar */}
-            <div className="docked-center-controls">
-              <div className="docked-buttons-row">
-                <button
-                  type="button"
-                  className={`player-sub-btn ${isShuffle ? "active" : ""}`}
-                  onClick={() => setIsShuffle(!isShuffle)}
-                  title={isShuffle ? "Shuffle enabled" : "Shuffle disabled"}
-                >
-                  <ShuffleIcon
-                    size={15}
-                    color={isShuffle ? "var(--accent-primary)" : "currentColor"}
-                  />
-                </button>
-
-                <button
-                  type="button"
-                  className="player-main-btn"
-                  onClick={playPrevTrack}
-                  title="Previous Track"
-                >
-                  <SkipBackIcon size={17} />
-                </button>
-
-                <button
-                  type="button"
-                  className="player-play-btn"
-                  onClick={togglePlayPause}
-                  title={isPlaying ? "Pause" : "Play"}
-                >
-                  {isPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
-                </button>
-
-                <button
-                  type="button"
-                  className="player-main-btn"
-                  onClick={playNextTrack}
-                  title="Next Track"
-                >
-                  <SkipForwardIcon size={17} />
-                </button>
-
-                <button
-                  type="button"
-                  className={`player-sub-btn ${loopMode !== "none" ? "active" : ""}`}
-                  onClick={cycleLoopMode}
-                  title={`Loop: ${loopMode}`}
-                >
-                  <LoopIcon
-                    size={15}
-                    mode={loopMode}
-                    color={
-                      loopMode !== "none"
-                        ? "var(--accent-primary)"
-                        : "currentColor"
-                    }
-                  />
-                </button>
-              </div>
-
-              {/* Seek Progress Bar */}
-              <div className="docked-progress-row">
-                <span className="time-label">{formatTime(currentTime)}</span>
-
-                <div
-                  className="progress-bar-track"
-                  onClick={(e) => {
-                    if (!duration) return;
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const clickX = e.clientX - rect.left;
-                    const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-                    handleSeek(ratio * duration);
-                  }}
-                >
-                  <div
-                    className="progress-fill"
-                    style={{
-                      width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`,
-                    }}
-                  />
-                </div>
-
-                <span className="time-label">{formatTime(duration)}</span>
-              </div>
-            </div>
-
-            {/* Right Tools: Volume & EQ */}
-            <div className="docked-right-tools">
-              <button
-                type="button"
-                className="player-sub-btn"
-                onClick={toggleMute}
-                title={isMuted ? "Unmute" : "Mute"}
-              >
-                <VolumeIcon size={16} volume={volume} muted={isMuted} />
-              </button>
-
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                value={isMuted ? 0 : volume}
-                onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-                onInput={(e) =>
-                  handleVolumeChange(
-                    parseFloat((e.target as HTMLInputElement).value),
-                  )
-                }
-                className="docked-volume-slider"
-                title={`Volume: ${Math.round((isMuted ? 0 : volume) * 100)}%`}
-                aria-label="Volume"
-              />
-
-              <button
-                type="button"
-                className={`player-sub-btn ${isLyricsOpen ? "active" : ""}`}
-                onClick={() => setIsLyricsOpen(!isLyricsOpen)}
-                title={isLyricsOpen ? "Hide Lyrics Panel" : "Show Lyrics Panel"}
-              >
-                <LyricsIcon
-                  size={16}
-                  color={
-                    isLyricsOpen ? "var(--accent-primary)" : "currentColor"
-                  }
-                />
-              </button>
-
-              <button
-                type="button"
-                className="player-sub-btn"
-                onClick={() => setIsSoundSettingsOpen(true)}
-                title="Sound Settings & Equalizer"
-              >
-                <EqualizerIcon size={16} />
-              </button>
-            </div>
-          </footer>
-        )}
+        <BottomPlayer
+          onTogglePlay={togglePlayPause}
+          onNext={playNextTrack}
+          onPrev={playPrevTrack}
+          onSeek={handleSeek}
+          onVolumeChange={handleVolumeChange}
+          onToggleMute={toggleMute}
+          onCycleLoop={cycleLoopMode}
+        />
       </div>
 
       {/* Lyrics Panel Modal / Drawer (Requirement 4: Auto & Manual, Show/Hide) */}
