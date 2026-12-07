@@ -364,6 +364,13 @@ export function applyTheme(themeId: ThemeId, customThemes: ThemeConfig[] = []) {
     root.classList.add('dark-theme')
     root.classList.remove('light-theme')
   }
+
+  if (typeof document !== 'undefined') {
+    const metaTheme = document.querySelector('meta[name="theme-color"]')
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme.bgPrimary)
+    }
+  }
 }
 
 export function applyLayout(layout: LayoutSettings) {

@@ -6,8 +6,16 @@ use std::process::{Command, Stdio};
 use tauri::http::{Response, StatusCode};
 use tauri::Manager;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod ai_webviews;
 mod security;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod sync_server;
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub async fn run_standalone_sync_server() -> Result<(), String> {
+    sync_server::run_standalone_server().await
+}
 
 pub struct MediaServerState {
     pub port: u16,
@@ -101,7 +109,7 @@ fn read_json_limited(path: &Path) -> Option<serde_json::Value> {
     serde_json::from_str(&raw).ok()
 }
 
-fn get_user_data_dirs() -> (PathBuf, PathBuf) {
+pub(crate) fn get_user_data_dirs() -> (PathBuf, PathBuf) {
     let home = get_home_dir();
     let new_dir = PathBuf::from(format!("{}/.config/swiitch-remasterd", home));
     let legacy_dir = PathBuf::from(format!("{}/.config/my-switch-app", home));
@@ -247,7 +255,7 @@ fn url_decode(s: &str) -> String {
     String::from_utf8_lossy(&res).to_string()
 }
 
-fn url_encode_component(s: &str) -> String {
+pub(crate) fn url_encode_component(s: &str) -> String {
     let mut res = String::new();
     for b in s.bytes() {
         match b {
@@ -363,7 +371,7 @@ fn clean_song_name(filename: &str) -> (String, String) {
     }
 }
 
-fn get_mime_type(ext: &str) -> &'static str {
+pub(crate) fn get_mime_type(ext: &str) -> &'static str {
     match ext {
         "mp3" => "audio/mpeg",
         "wav" => "audio/wav",
@@ -567,7 +575,7 @@ fn handle_media_http_request(
 /// only if every hop ends up back on an allowlisted host. The actual stream is
 /// then fetched from that URL with redirects disabled, so curl can never pull
 /// bytes from an unvalidated host.
-fn resolve_proxy_redirect_target(target_url: &str) -> Result<String, String> {
+pub(crate) fn resolve_proxy_redirect_target(target_url: &str) -> Result<String, String> {
     let null_sink = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let output = Command::new("curl")
         .args([
@@ -1076,8 +1084,7 @@ fn get_default_folder() -> String {
     get_default_songs_dir()
 }
 
-#[tauri::command]
-fn get_songs(state: tauri::State<'_, MediaServerState>, folder_path: Option<String>) -> Vec<SongItem> {
+pub(crate) fn scan_songs_in_dir(folder_path: Option<String>, port: u16) -> Vec<SongItem> {
     let target = match folder_path {
         Some(p) if !p.trim().is_empty() => p,
         _ => get_default_songs_dir(),
@@ -1117,7 +1124,11 @@ fn get_songs(state: tauri::State<'_, MediaServerState>, folder_path: Option<Stri
                             .unwrap_or(0);
 
                         let (title, artist) = clean_song_name(&filename);
-                        let url = make_media_http_url(state.port, &full_path);
+                        let url = if port > 0 {
+                            make_media_http_url(port, &full_path)
+                        } else {
+                            String::new()
+                        };
                         let song_id = base64_encode(full_path.as_bytes());
 
                         songs.push(SongItem {
@@ -1140,6 +1151,11 @@ fn get_songs(state: tauri::State<'_, MediaServerState>, folder_path: Option<Stri
 
     songs.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
     songs
+}
+
+#[tauri::command]
+fn get_songs(state: tauri::State<'_, MediaServerState>, folder_path: Option<String>) -> Vec<SongItem> {
+    scan_songs_in_dir(folder_path, state.port)
 }
 
 fn run_picker_command(zenity_args: &[&str], kdialog_args: &[&str]) -> Option<String> {
@@ -1262,8 +1278,7 @@ async fn select_video(state: tauri::State<'_, MediaServerState>) -> Result<Optio
     Ok(res)
 }
 
-#[tauri::command]
-fn list_local_videos(state: tauri::State<'_, MediaServerState>) -> Vec<VideoItem> {
+pub(crate) fn scan_local_videos(port: u16) -> Vec<VideoItem> {
     let home = get_home_dir();
     let candidate_dirs = [
         format!("{}/Videos", home),
@@ -1291,8 +1306,13 @@ fn list_local_videos(state: tauri::State<'_, MediaServerState>) -> Vec<VideoItem
                                 .to_string();
                             let full_path = path.to_string_lossy().to_string();
                             let size = fs::metadata(&path).map(|m| format_file_size(m.len())).ok();
+                            let url = if port > 0 {
+                                make_media_http_url(port, &full_path)
+                            } else {
+                                String::new()
+                            };
                             videos.push(VideoItem {
-                                url: make_media_http_url(state.port, &full_path),
+                                url,
                                 path: full_path,
                                 name,
                                 size_formatted: size,
@@ -1306,6 +1326,11 @@ fn list_local_videos(state: tauri::State<'_, MediaServerState>) -> Vec<VideoItem
 
     videos.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     videos
+}
+
+#[tauri::command]
+fn list_local_videos(state: tauri::State<'_, MediaServerState>) -> Vec<VideoItem> {
+    scan_local_videos(state.port)
 }
 
 #[tauri::command]
@@ -2402,10 +2427,14 @@ async fn download_youtube_video(
 pub fn run() {
     let media_port = start_media_http_server();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .setup(move |app| {
             app.manage(MediaServerState { port: media_port });
-            app.manage(ai_webviews::AiPaneManager::default());
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                app.manage(ai_webviews::AiPaneManager::default());
+                app.manage(sync_server::SyncServerManager::init(Some(app.handle().clone())));
+            }
             Ok(())
         })
         // Keep legacy media:// handler as fallback for any persisted URLs
@@ -2520,37 +2549,56 @@ pub fn run() {
                     );
                 }
             }
-        })
-        .invoke_handler(tauri::generate_handler![
-            get_media_server_port,
-            resolve_media_url,
-            probe_video_stream,
-            get_songs,
-            get_default_folder,
-            select_folder,
-            open_in_folder,
-            select_video,
-            list_local_videos,
-            get_local_lyrics,
-            select_lyrics_file,
-            save_text_file,
-            set_window_title,
-            send_desktop_notification,
-            get_user_profile,
-            save_user_profile,
-            get_study_data,
-            save_study_data,
-            save_remix_file,
-            download_internet_song,
-            search_youtube,
-            resolve_youtube_stream,
-            download_youtube_audio,
-            download_youtube_video,
-            ai_webviews::ai_pane_sync,
-            ai_webviews::ai_pane_reload,
-            ai_webviews::ai_pane_clear_session,
-            ai_webviews::ai_pane_fill_prompt
-        ])
+        });
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        get_media_server_port,
+        resolve_media_url,
+        probe_video_stream,
+        get_songs,
+        get_default_folder,
+        select_folder,
+        open_in_folder,
+        select_video,
+        list_local_videos,
+        get_local_lyrics,
+        select_lyrics_file,
+        save_text_file,
+        set_window_title,
+        send_desktop_notification,
+        get_user_profile,
+        save_user_profile,
+        get_study_data,
+        save_study_data,
+        save_remix_file,
+        download_internet_song,
+        search_youtube,
+        resolve_youtube_stream,
+        download_youtube_audio,
+        download_youtube_video,
+        ai_webviews::ai_pane_sync,
+        ai_webviews::ai_pane_reload,
+        ai_webviews::ai_pane_clear_session,
+        ai_webviews::ai_pane_fill_prompt,
+        sync_server::get_sync_server_status,
+        sync_server::configure_sync_server,
+        sync_server::regenerate_pair_code,
+        sync_server::select_sync_data_dir,
+        sync_server::sync_desktop_with_vault
+    ]);
+
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        get_media_server_port,
+        resolve_media_url,
+        get_user_profile,
+        save_user_profile,
+        get_study_data,
+        save_study_data
+    ]);
+
+    builder
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -35,6 +35,7 @@ export function MindMapStudio({ mindMaps, onSaveMindMap, onDeleteMindMap }: Mind
   // Dragging node state
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null)
   const dragOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+  const pinchStartRef = useRef<{ distance: number; zoom: number } | null>(null)
 
   // Find active map
   const activeMap = mindMaps.find((m) => m.id === activeMapId) || null
@@ -238,6 +239,82 @@ export function MindMapStudio({ mindMaps, onSaveMindMap, onDeleteMindMap }: Mind
     }
   }
 
+  // Touch support for phone/tablet pan, pinch-zoom, and node drag
+  const handleNodeTouchStart = (e: React.TouchEvent, node: MindMapNode) => {
+    if (e.touches.length !== 1) return
+    e.stopPropagation()
+    const touch = e.touches[0]
+    setSelectedNodeId(node.id)
+    setDraggingNodeId(node.id)
+    dragOffsetRef.current = {
+      x: touch.clientX / zoom - node.x,
+      y: touch.clientY / zoom - node.y
+    }
+  }
+
+  const handleCanvasTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX
+      const dy = e.touches[0].clientY - e.touches[1].clientY
+      pinchStartRef.current = {
+        distance: Math.hypot(dx, dy),
+        zoom
+      }
+      setIsPanning(false)
+      setDraggingNodeId(null)
+      return
+    }
+    if (e.touches.length === 1) {
+      const target = e.target as HTMLElement
+      if (target === e.currentTarget || target.tagName === 'svg') {
+        const touch = e.touches[0]
+        setIsPanning(true)
+        panStartRef.current = {
+          x: touch.clientX - pan.x,
+          y: touch.clientY - pan.y
+        }
+        setSelectedNodeId(null)
+      }
+    }
+  }
+
+  const handleCanvasTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchStartRef.current) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX
+      const dy = e.touches[0].clientY - e.touches[1].clientY
+      const dist = Math.hypot(dx, dy)
+      if (pinchStartRef.current.distance > 0) {
+        const nextZoom = Math.min(
+          2.5,
+          Math.max(0.4, pinchStartRef.current.zoom * (dist / pinchStartRef.current.distance))
+        )
+        setZoom(nextZoom)
+      }
+      return
+    }
+    if (e.touches.length !== 1) return
+    const touch = e.touches[0]
+    if (draggingNodeId && activeMap) {
+      const newX = touch.clientX / zoom - dragOffsetRef.current.x
+      const newY = touch.clientY / zoom - dragOffsetRef.current.y
+      const updatedNodes = activeMap.nodes.map((n) =>
+        n.id === draggingNodeId ? { ...n, x: Math.round(newX), y: Math.round(newY) } : n
+      )
+      onSaveMindMap({ ...activeMap, nodes: updatedNodes })
+    } else if (isPanning) {
+      setPan({
+        x: touch.clientX - panStartRef.current.x,
+        y: touch.clientY - panStartRef.current.y
+      })
+    }
+  }
+
+  const handleCanvasTouchEnd = () => {
+    pinchStartRef.current = null
+    setDraggingNodeId(null)
+    setIsPanning(false)
+  }
+
   const handleExportJSON = async () => {
     if (!activeMap) return
     const content = JSON.stringify(activeMap, null, 2)
@@ -328,9 +405,13 @@ export function MindMapStudio({ mindMaps, onSaveMindMap, onDeleteMindMap }: Mind
            ========================================================================= */
         <div
           className="mindmap-canvas-container"
+          style={{ touchAction: 'none' }}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
           onMouseDown={handleCanvasMouseDown}
+          onTouchStart={handleCanvasTouchStart}
+          onTouchMove={handleCanvasTouchMove}
+          onTouchEnd={handleCanvasTouchEnd}
         >
           {/* Top Canvas Bar */}
           <div className="mindmap-editor-bar">
@@ -452,6 +533,7 @@ export function MindMapStudio({ mindMaps, onSaveMindMap, onDeleteMindMap }: Mind
                       : 'rgba(255, 255, 255, 0.15)'
                   }}
                   onMouseDown={(e) => handleNodeMouseDown(e, node)}
+                  onTouchStart={(e) => handleNodeTouchStart(e, node)}
                 >
                   <span
                     className="node-color-indicator"

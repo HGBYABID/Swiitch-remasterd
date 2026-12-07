@@ -36,6 +36,33 @@ function readFocusMinutes(): number {
 
 const snapshot = readSnapshot()
 const initialFocusMinutes = readFocusMinutes()
+const nowMs = Date.now()
+
+const restoredSwRunning =
+  typeof snapshot?.swStartedAtMs === 'number' &&
+  snapshot.swStartedAtMs > 0 &&
+  nowMs - snapshot.swStartedAtMs < 12 * 60 * 60 * 1000
+const restoredSwElapsed = restoredSwRunning
+  ? Math.max(0, nowMs - snapshot!.swStartedAtMs)
+  : typeof snapshot?.swElapsedMs === 'number'
+    ? Math.max(0, snapshot.swElapsedMs)
+    : 0
+
+const restoredPomoRunning =
+  typeof snapshot?.pomoEndTimeMs === 'number' && snapshot.pomoEndTimeMs > 0
+const restoredPomoTimeLeft = restoredPomoRunning
+  ? Math.max(1, Math.ceil((snapshot!.pomoEndTimeMs - nowMs) / 1000))
+  : typeof snapshot?.pomoTimeLeft === 'number' && snapshot.pomoTimeLeft > 0
+    ? snapshot.pomoTimeLeft
+    : initialFocusMinutes * 60
+
+const restoredCdRunning =
+  typeof snapshot?.cdEndTimeMs === 'number' && snapshot.cdEndTimeMs > 0
+const restoredCdRemaining = restoredCdRunning
+  ? Math.max(1, Math.ceil((snapshot!.cdEndTimeMs - nowMs) / 1000))
+  : typeof snapshot?.cdSecondsRemaining === 'number' && snapshot.cdSecondsRemaining > 0
+    ? snapshot.cdSecondsRemaining
+    : 30 * 60
 
 interface TimerState {
   // Stopwatch
@@ -71,11 +98,8 @@ interface TimerState {
 }
 
 export const useTimerStore = create<TimerState>((set) => ({
-  swElapsedMs:
-    typeof snapshot?.swElapsedMs === 'number'
-      ? Math.max(0, snapshot.swElapsedMs)
-      : 0,
-  swIsRunning: false,
+  swElapsedMs: restoredSwElapsed,
+  swIsRunning: restoredSwRunning,
   swLaps: Array.isArray(snapshot?.swLaps) ? snapshot.swLaps : [],
 
   pomoMode:
@@ -87,11 +111,8 @@ export const useTimerStore = create<TimerState>((set) => ({
     snapshot.pomoFocusMinutes > 0
       ? snapshot.pomoFocusMinutes
       : initialFocusMinutes,
-  pomoTimeLeft:
-    typeof snapshot?.pomoTimeLeft === 'number' && snapshot.pomoTimeLeft > 0
-      ? snapshot.pomoTimeLeft
-      : initialFocusMinutes * 60,
-  pomoIsRunning: false,
+  pomoTimeLeft: restoredPomoTimeLeft,
+  pomoIsRunning: restoredPomoRunning,
   pomoCycleCount:
     typeof snapshot?.pomoCycleCount === 'number'
       ? snapshot.pomoCycleCount
@@ -103,12 +124,8 @@ export const useTimerStore = create<TimerState>((set) => ({
     snapshot.cdInitialMinutes > 0
       ? snapshot.cdInitialMinutes
       : 30,
-  cdSecondsRemaining:
-    typeof snapshot?.cdSecondsRemaining === 'number' &&
-    snapshot.cdSecondsRemaining > 0
-      ? snapshot.cdSecondsRemaining
-      : 30 * 60,
-  cdIsRunning: false,
+  cdSecondsRemaining: restoredCdRemaining,
+  cdIsRunning: restoredCdRunning,
 
   setSwElapsedMs: (value) =>
     set((state) => ({

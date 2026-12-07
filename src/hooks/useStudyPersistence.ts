@@ -1,5 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { audioEngine } from '../audioEngine'
+import {
+  getPendingMutations,
+  loadSyncConfig
+} from '../storage/idbStore'
 import { useMusicStore } from '../store/useMusicStore'
 import { useStudyStore } from '../store/useStudyStore'
 import { useUIStore } from '../store/useUIStore'
@@ -13,7 +17,24 @@ import {
   applyTheme,
   findThemeById
 } from '../themes'
-import type { ThemeConfig, ThemeId } from '../types'
+import type {
+  GoalItem,
+  MindMapData,
+  PlantedTree,
+  SongPlayRecord,
+  StudySession,
+  Subject,
+  SyncTombstone,
+  TaskItem,
+  ThemeConfig,
+  ThemeId,
+  UserActivityLog
+} from '../types'
+import {
+  normalizeSyncCollection,
+  reconcileTasksWithSessions,
+  tombstoneKey
+} from '../utils/syncMerge'
 
 /**
  * Owns the app's persistence lifecycle: initial load from the Tauri data
@@ -47,6 +68,8 @@ export function useStudyPersistence() {
   const mindMaps = useStudyStore((state) => state.mindMaps)
   const songPlayRecords = useStudyStore((state) => state.songPlayRecords)
   const activityLogs = useStudyStore((state) => state.activityLogs)
+  const tombstones = useStudyStore((state) => state.tombstones)
+  const settingsUpdatedAt = useStudyStore((state) => state.settingsUpdatedAt)
   const userProfile = useStudyStore((state) => state.userProfile)
 
   const currentFolder = useMusicStore((state) => state.currentFolder)
@@ -181,7 +204,14 @@ export function useStudyPersistence() {
             }
 
             if (Array.isArray(studyData.customThemes)) {
-              useStudyStore.getState().setCustomThemes(studyData.customThemes)
+              useStudyStore
+                .getState()
+                .setCustomThemes(
+                  normalizeSyncCollection<ThemeConfig>(
+                    'customTheme',
+                    studyData.customThemes
+                  )
+                )
             }
             if (
               studyData.layoutSettings &&
@@ -237,21 +267,55 @@ export function useStudyPersistence() {
               Array.isArray(studyData.subjects) &&
               studyData.subjects.length > 0
             ) {
-              useStudyStore.getState().setSubjects(studyData.subjects)
+              useStudyStore
+                .getState()
+                .setSubjects(
+                  normalizeSyncCollection<Subject>(
+                    'subject',
+                    studyData.subjects
+                  )
+                )
             }
-            if (Array.isArray(studyData.sessions)) {
-              useStudyStore.getState().setSessions(studyData.sessions)
+            const loadedSessions = Array.isArray(studyData.sessions)
+              ? normalizeSyncCollection<StudySession>(
+                  'session',
+                  studyData.sessions
+                )
+              : null
+            if (loadedSessions) {
+              useStudyStore.getState().setSessions(loadedSessions)
             }
             if (Array.isArray(studyData.plantedTrees)) {
-              useStudyStore.getState().setPlantedTrees(studyData.plantedTrees)
+              useStudyStore
+                .getState()
+                .setPlantedTrees(
+                  normalizeSyncCollection<PlantedTree>(
+                    'tree',
+                    studyData.plantedTrees
+                  )
+                )
             }
             if (Array.isArray(studyData.tasks)) {
-              useStudyStore.getState().setTasks(studyData.tasks)
+              const normalizedTasks = normalizeSyncCollection<TaskItem>(
+                'task',
+                studyData.tasks
+              )
+              useStudyStore
+                .getState()
+                .setTasks(
+                  loadedSessions
+                    ? reconcileTasksWithSessions(normalizedTasks, loadedSessions)
+                    : normalizedTasks
+                )
             }
 
             if (Array.isArray(studyData.goals)) {
               if (studyData.goals.length > 0) {
-                useStudyStore.getState().setGoals(studyData.goals)
+                useStudyStore
+                  .getState()
+                  .setGoals(
+                    normalizeSyncCollection<GoalItem>('goal', studyData.goals)
+                  )
               } else {
                 try {
                   const legacyGoals = localStorage.getItem('study_goals_data')
@@ -261,7 +325,14 @@ export function useStudyPersistence() {
                       Array.isArray(parsedLegacy) &&
                       parsedLegacy.length > 0
                     ) {
-                      useStudyStore.getState().setGoals(parsedLegacy)
+                      useStudyStore
+                        .getState()
+                        .setGoals(
+                          normalizeSyncCollection<GoalItem>(
+                            'goal',
+                            parsedLegacy
+                          )
+                        )
                     } else {
                       useStudyStore.getState().setGoals([])
                     }
@@ -273,15 +344,62 @@ export function useStudyPersistence() {
             }
 
             if (Array.isArray(studyData.mindMaps)) {
-              useStudyStore.getState().setMindMaps(studyData.mindMaps)
+              useStudyStore
+                .getState()
+                .setMindMaps(
+                  normalizeSyncCollection<MindMapData>(
+                    'mindmap',
+                    studyData.mindMaps
+                  )
+                )
             }
             if (Array.isArray(studyData.songPlayRecords)) {
               useStudyStore
                 .getState()
-                .setSongPlayRecords(studyData.songPlayRecords)
+                .setSongPlayRecords(
+                  normalizeSyncCollection<SongPlayRecord>(
+                    'songPlay',
+                    studyData.songPlayRecords
+                  )
+                )
             }
             if (Array.isArray(studyData.activityLogs)) {
-              useStudyStore.getState().setActivityLogs(studyData.activityLogs)
+              useStudyStore
+                .getState()
+                .setActivityLogs(
+                  normalizeSyncCollection<UserActivityLog>(
+                    'activity',
+                    studyData.activityLogs
+                  )
+                )
+            }
+
+            if (Array.isArray(studyData.tombstones)) {
+              const tombMap: Record<string, SyncTombstone> = {}
+              for (const t of studyData.tombstones) {
+                if (t && t.kind && t.id && typeof t.deletedAt === 'number') {
+                  tombMap[tombstoneKey(t.kind, t.id)] = t
+                }
+              }
+              useStudyStore.getState().setTombstones(tombMap)
+            } else if (
+              studyData.tombstones &&
+              typeof studyData.tombstones === 'object'
+            ) {
+              useStudyStore
+                .getState()
+                .setTombstones(
+                  studyData.tombstones as Record<string, SyncTombstone>
+                )
+            }
+
+            if (
+              typeof studyData.settingsUpdatedAt === 'number' &&
+              Number.isFinite(studyData.settingsUpdatedAt)
+            ) {
+              useStudyStore
+                .getState()
+                .setSettingsUpdatedAt(studyData.settingsUpdatedAt)
             }
 
             if (studyData.currentTheme) {
@@ -359,6 +477,16 @@ export function useStudyPersistence() {
       } catch (err) {
         console.error('Failed to load study data:', err)
       } finally {
+        const [loadedSyncCfg, pending] = await Promise.all([
+          loadSyncConfig(),
+          getPendingMutations()
+        ])
+        useStudyStore.getState().setSyncConfig(loadedSyncCfg)
+        useStudyStore.getState().setPendingSyncCount(pending.length)
+        if (useStudyStore.getState().settingsUpdatedAt === 0) {
+          useStudyStore.getState().setSettingsUpdatedAt(Date.now())
+        }
+
         if (resolvedFolder) {
           useMusicStore.getState().setCurrentFolder(resolvedFolder)
           try {
@@ -370,6 +498,7 @@ export function useStudyPersistence() {
           useMusicStore.getState().setIsLoadingSongs(false)
         }
         isDataLoadedRef.current = true
+        useStudyStore.getState().setIsDataHydrated(true)
       }
     }
 
@@ -410,6 +539,11 @@ export function useStudyPersistence() {
           'switch_streak_settings',
           JSON.stringify(streakSettings)
         )
+        localStorage.setItem('switch_tombstones', JSON.stringify(tombstones))
+        localStorage.setItem(
+          'switch_settings_updated_at',
+          String(settingsUpdatedAt)
+        )
         if (currentFolder) {
           localStorage.setItem('study_music_folder', currentFolder)
         }
@@ -430,6 +564,8 @@ export function useStudyPersistence() {
           mindMaps,
           songPlayRecords,
           activityLogs,
+          tombstones: Object.values(tombstones),
+          settingsUpdatedAt,
           userProfile,
           currentTheme,
           customThemes,
@@ -470,6 +606,8 @@ export function useStudyPersistence() {
     mindMaps,
     songPlayRecords,
     activityLogs,
+    tombstones,
+    settingsUpdatedAt,
     isLyricsOpen,
     userProfile,
     currentTheme,

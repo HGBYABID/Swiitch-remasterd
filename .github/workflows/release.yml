@@ -115,8 +115,97 @@ jobs:
           name: linux-release-assets
           path: release-assets/*
 
+  build-android:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Set up Java (JDK 17)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Rust Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
+      - name: Resolve Android NDK path
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk_dir="$(ls -1d "${ANDROID_SDK_ROOT}"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -z "$ndk_dir" ]]; then
+            yes | sdkmanager "ndk;27.2.12479018" >/dev/null
+            ndk_dir="${ANDROID_SDK_ROOT}/ndk/27.2.12479018"
+          fi
+          echo "ANDROID_HOME=${ANDROID_SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "NDK_HOME=${ndk_dir}" >> "$GITHUB_ENV"
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Initialize Tauri Android project
+        env:
+          CI: "true"
+        run: |
+          pnpm tauri android init --ci
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
+          txt = p.read_text()
+          if "usesCleartextTraffic" not in txt:
+              txt = txt.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+          if "POST_NOTIFICATIONS" not in txt:
+              txt = txt.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
+          p.write_text(txt)
+          PY
+
+      - name: Build Android APK
+        run: pnpm tauri android build --apk --debug
+
+      - name: Stage Android APK asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android-assets
+          apk="$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*universal*.apk' | head -n 1 || true)"
+          if [[ -z "$apk" ]]; then
+            apk="$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | head -n 1 || true)"
+          fi
+          if [[ -z "$apk" ]]; then
+            echo "No APK output found" >&2
+            exit 1
+          fi
+          cp "$apk" android-assets/Switch-android.apk
+          ls -lh android-assets
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-assets
+          path: android-assets/*
+
   publish-release:
-    needs: build-linux
+    needs: [build-linux, build-android]
     runs-on: ubuntu-24.04
 
     steps:
@@ -125,11 +214,23 @@ jobs:
         with:
           fetch-depth: 20
 
-      - name: Download built release assets
+      - name: Download built Linux assets
         uses: actions/download-artifact@v4
         with:
           name: linux-release-assets
           path: release-assets
+
+      - name: Download built Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-release-assets
+          path: release-assets
+
+      - name: Refresh combined checksums
+        run: |
+          cd release-assets
+          rm -f SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
 
       - name: Publish or update GitHub Release
         env:
@@ -159,14 +260,16 @@ jobs:
 
           ${summary}
 
-          ### Direct Browser Downloads (Linux x86_64)
+          ### Direct Browser Downloads
 
-          - **AppImage (Portable Executable):** [Switch-linux-x86_64.AppImage](https://github.com/${{ github.repository }}/releases/download/${tag}/Switch-linux-x86_64.AppImage)
+          - **Android Phone (`.apk`):** [Switch-android.apk](https://github.com/${{ github.repository }}/releases/download/${tag}/Switch-android.apk)
+          - **Linux AppImage (Portable Executable):** [Switch-linux-x86_64.AppImage](https://github.com/${{ github.repository }}/releases/download/${tag}/Switch-linux-x86_64.AppImage)
           - **Debian / Ubuntu / Mint (\`.deb\`):** [Switch-linux-amd64.deb](https://github.com/${{ github.repository }}/releases/download/${tag}/Switch-linux-amd64.deb)
           - **Fedora / RHEL / openSUSE (\`.rpm\`):** [Switch-linux-x86_64.rpm](https://github.com/${{ github.repository }}/releases/download/${tag}/Switch-linux-x86_64.rpm)
 
           ### How to Run from Your Browser (No Terminal Needed)
 
+          - **Android:** Tap `Switch-android.apk` in your phone browser and confirm **Install** (works 100% offline on its own, or pairs with your PC over home Wi-Fi in **Preferences → Device Sync**).
           - **AppImage:** Download \`Switch-linux-x86_64.AppImage\`, open your file manager, right-click the file -> **Properties** -> **Permissions** -> enable **Allow executing file as program** (or **Executable as Program**), then double-click to launch.
           - **\`.deb\` / \`.rpm\`:** Download the package and double-click it to install via your desktop Software / App Center.
 

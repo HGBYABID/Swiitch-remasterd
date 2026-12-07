@@ -31,11 +31,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
 
-  // Do not intercept non-GET requests or streaming endpoints
+  // Do not intercept non-GET requests, external sync/media servers, or API endpoints
   if (
     event.request.method !== 'GET' ||
-    url.pathname.startsWith('/api/events') ||
-    url.pathname.startsWith('/api/media/stream')
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/')
   ) {
     return
   }

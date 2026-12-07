@@ -45,6 +45,8 @@ export function useWorkspaceBackup({ onVolumeChange }: WorkspaceBackupOptions) {
         mindMaps: study.mindMaps,
         songPlayRecords: study.songPlayRecords,
         activityLogs: study.activityLogs,
+        tombstones: Object.values(study.tombstones),
+        settingsUpdatedAt: study.settingsUpdatedAt,
         favorites: Array.from(music.favorites),
         volume: music.volume,
         loopMode: music.loopMode,
@@ -93,17 +95,24 @@ export function useWorkspaceBackup({ onVolumeChange }: WorkspaceBackupOptions) {
     const study = useStudyStore.getState()
     const music = useMusicStore.getState()
 
-    const mergeById = <T extends { id: string }>(
+    const mergeById = <T extends { id: string; updatedAt?: number }>(
       current: T[],
       incoming?: T[]
     ): T[] => {
       if (!Array.isArray(incoming)) return current
       if (mode === 'replace') return incoming
-      const seen = new Set(current.map((item) => item.id))
-      return [
-        ...current,
-        ...incoming.filter((item) => item && !seen.has(item.id))
-      ]
+      const map = new Map<string, T>()
+      for (const item of current) {
+        map.set(item.id, item)
+      }
+      for (const item of incoming) {
+        if (!item || !item.id) continue
+        const existing = map.get(item.id)
+        if (!existing || (item.updatedAt || 0) > (existing.updatedAt || 0)) {
+          map.set(item.id, item)
+        }
+      }
+      return Array.from(map.values())
     }
 
     if (Array.isArray(d.subjects) && d.subjects.length > 0) {

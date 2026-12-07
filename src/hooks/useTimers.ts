@@ -95,20 +95,26 @@ export function useTimers(callbacks: TimerCallbacks) {
 
   // Stopwatch interval
   useEffect(() => {
+    const syncStopwatch = () => {
+      useTimerStore
+        .getState()
+        .setSwElapsedMs(Date.now() - swStartTimeRef.current)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncStopwatch()
+    }
     if (swIsRunning) {
       swStartTimeRef.current = Date.now() - swElapsedRef.current
       const intervalMs =
         activeTab === 'stopwatch' || activeTab === 'cinematic' ? 40 : 500
-      swIntervalRef.current = window.setInterval(() => {
-        useTimerStore
-          .getState()
-          .setSwElapsedMs(Date.now() - swStartTimeRef.current)
-      }, intervalMs)
+      swIntervalRef.current = window.setInterval(syncStopwatch, intervalMs)
+      document.addEventListener('visibilitychange', onVisibility)
     } else if (swIntervalRef.current) {
       clearInterval(swIntervalRef.current)
     }
     return () => {
       if (swIntervalRef.current) clearInterval(swIntervalRef.current)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [swIsRunning, activeTab])
 
@@ -165,158 +171,198 @@ export function useTimers(callbacks: TimerCallbacks) {
     pomoMode
   ])
 
-  // Pomodoro interval
+  // Pomodoro interval (supports instant catch-up when phone wakes from sleep)
   useEffect(() => {
-    if (pomoIsRunning) {
-      pomoCompletedRef.current = false
-      pomoEndTimeRef.current = Date.now() + pomoTimeLeftRef.current * 1000
+    const tickPomodoro = () => {
+      const endMs = pomoEndTimeRef.current
+      if (!endMs) return
+      const rem = Math.max(0, Math.ceil((endMs - Date.now()) / 1000))
+      if (rem !== pomoTimeLeftRef.current) {
+        pomoTimeLeftRef.current = rem
+        useTimerStore.getState().setPomoTimeLeft(rem)
+      }
 
-      pomoTimerRef.current = window.setInterval(() => {
-        const endMs = pomoEndTimeRef.current
-        if (!endMs) return
-        const rem = Math.max(0, Math.ceil((endMs - Date.now()) / 1000))
-        if (rem !== pomoTimeLeftRef.current) {
-          pomoTimeLeftRef.current = rem
-          useTimerStore.getState().setPomoTimeLeft(rem)
-        }
+      if (rem <= 0 && !pomoCompletedRef.current) {
+        pomoCompletedRef.current = true
+        pomoEndTimeRef.current = null
 
-        if (rem <= 0 && !pomoCompletedRef.current) {
-          pomoCompletedRef.current = true
-          pomoEndTimeRef.current = null
+        const activeMode = pomoModeRef.current
+        const activeFocusMins = pomoFocusMinutesRef.current
+        const prefs = timerPrefsRef.current
+        const subName = currentSubjectRef.current?.name || 'General Focus'
 
-          const activeMode = pomoModeRef.current
-          const activeFocusMins = pomoFocusMinutesRef.current
-          const prefs = timerPrefsRef.current
-          const subName = currentSubjectRef.current?.name || 'General Focus'
+        if (activeMode === 'focus') {
+          playStudyChime('focusComplete')
+          callbacksRef.current.onPomodoroComplete(
+            activeFocusMins,
+            'pomodoro',
+            pomoSelectedTreeRef.current
+          )
+          const nextCycle = pomoCycleCountRef.current + 1
+          useTimerStore.getState().setPomoCycleCount(nextCycle)
 
-          if (activeMode === 'focus') {
-            playStudyChime('focusComplete')
-            callbacksRef.current.onPomodoroComplete(
-              activeFocusMins,
-              'pomodoro',
-              pomoSelectedTreeRef.current
+          const nextMode: PomodoroMode =
+            nextCycle % 4 === 0 ? 'longBreak' : 'shortBreak'
+          const nextSecs =
+            (nextMode === 'longBreak'
+              ? prefs.longBreakMinutes
+              : prefs.shortBreakMinutes) * 60
+          useTimerStore.getState().setPomoMode(nextMode)
+          pomoTimeLeftRef.current = nextSecs
+          useTimerStore.getState().setPomoTimeLeft(nextSecs)
+
+          useUIStore
+            .getState()
+            .showNotice(
+              `${activeFocusMins}m focus complete (${subName}). ${
+                nextMode === 'longBreak' ? 'Long' : 'Short'
+              } break ready!`,
+              'success'
             )
-            const nextCycle = pomoCycleCountRef.current + 1
-            useTimerStore.getState().setPomoCycleCount(nextCycle)
+          if (prefs.enableDesktopNotifications) {
+            void sendStudyNotification(
+              'Focus Sprint Complete',
+              `${activeFocusMins}m ${subName} logged. Time for a ${
+                nextMode === 'longBreak' ? 'long' : 'short'
+              } break.`
+            )
+          }
 
-            const nextMode: PomodoroMode =
-              nextCycle % 4 === 0 ? 'longBreak' : 'shortBreak'
-            const nextSecs =
-              (nextMode === 'longBreak'
-                ? prefs.longBreakMinutes
-                : prefs.shortBreakMinutes) * 60
-            useTimerStore.getState().setPomoMode(nextMode)
-            pomoTimeLeftRef.current = nextSecs
-            useTimerStore.getState().setPomoTimeLeft(nextSecs)
-
-            useUIStore
-              .getState()
-              .showNotice(
-                `${activeFocusMins}m focus complete (${subName}). ${
-                  nextMode === 'longBreak' ? 'Long' : 'Short'
-                } break ready!`,
-                'success'
-              )
-            if (prefs.enableDesktopNotifications) {
-              void sendStudyNotification(
-                'Focus Sprint Complete',
-                `${activeFocusMins}m ${subName} logged. Time for a ${
-                  nextMode === 'longBreak' ? 'long' : 'short'
-                } break.`
-              )
-            }
-
-            if (prefs.autoStartBreaks) {
-              pomoCompletedRef.current = false
-              pomoEndTimeRef.current = Date.now() + nextSecs * 1000
-            } else {
-              useTimerStore.getState().setPomoIsRunning(false)
-            }
+          if (prefs.autoStartBreaks) {
+            pomoCompletedRef.current = false
+            pomoEndTimeRef.current = Date.now() + nextSecs * 1000
           } else {
-            playStudyChime('breakComplete')
-            const nextSecs = activeFocusMins * 60
-            useTimerStore.getState().setPomoMode('focus')
-            pomoTimeLeftRef.current = nextSecs
-            useTimerStore.getState().setPomoTimeLeft(nextSecs)
+            useTimerStore.getState().setPomoIsRunning(false)
+          }
+        } else {
+          playStudyChime('breakComplete')
+          const nextSecs = activeFocusMins * 60
+          useTimerStore.getState().setPomoMode('focus')
+          pomoTimeLeftRef.current = nextSecs
+          useTimerStore.getState().setPomoTimeLeft(nextSecs)
 
-            useUIStore
-              .getState()
-              .showNotice('Break finished — ready to focus!', 'info')
-            if (prefs.enableDesktopNotifications) {
-              void sendStudyNotification(
-                'Break Complete',
-                `Ready to start your next ${activeFocusMins}m sprint (${subName}).`
-              )
-            }
+          useUIStore
+            .getState()
+            .showNotice('Break finished — ready to focus!', 'info')
+          if (prefs.enableDesktopNotifications) {
+            void sendStudyNotification(
+              'Break Complete',
+              `Ready to start your next ${activeFocusMins}m sprint (${subName}).`
+            )
+          }
 
-            if (prefs.autoStartNextFocus) {
-              pomoCompletedRef.current = false
-              pomoEndTimeRef.current = Date.now() + nextSecs * 1000
-            } else {
-              useTimerStore.getState().setPomoIsRunning(false)
-            }
+          if (prefs.autoStartNextFocus) {
+            pomoCompletedRef.current = false
+            pomoEndTimeRef.current = Date.now() + nextSecs * 1000
+          } else {
+            useTimerStore.getState().setPomoIsRunning(false)
           }
         }
-      }, 250)
+      }
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        tickPomodoro()
+      }
+    }
+
+    if (pomoIsRunning) {
+      pomoCompletedRef.current = false
+      let initialEnd = Date.now() + pomoTimeLeftRef.current * 1000
+      try {
+        const raw = localStorage.getItem('switch_active_timers_v1')
+        const parsed = raw ? JSON.parse(raw) : null
+        if (typeof parsed?.pomoEndTimeMs === 'number' && parsed.pomoEndTimeMs > 0) {
+          initialEnd = parsed.pomoEndTimeMs
+        }
+      } catch {
+        // Ignore
+      }
+      pomoEndTimeRef.current = initialEnd
+      tickPomodoro()
+      pomoTimerRef.current = window.setInterval(tickPomodoro, 250)
+      document.addEventListener('visibilitychange', onVisibility)
     } else {
       pomoEndTimeRef.current = null
       if (pomoTimerRef.current) clearInterval(pomoTimerRef.current)
     }
     return () => {
       if (pomoTimerRef.current) clearInterval(pomoTimerRef.current)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [pomoIsRunning])
 
-  // Countdown interval
+  // Countdown interval (supports instant catch-up when phone wakes from sleep)
   useEffect(() => {
+    const tickCountdown = () => {
+      const endMs = cdEndTimeRef.current
+      if (!endMs) return
+      const rem = Math.max(0, Math.ceil((endMs - Date.now()) / 1000))
+      if (rem !== cdSecondsRef.current) {
+        cdSecondsRef.current = rem
+        useTimerStore.getState().setCdSecondsRemaining(rem)
+      }
+
+      if (rem <= 0 && !cdCompletedRef.current) {
+        cdCompletedRef.current = true
+        cdEndTimeRef.current = null
+        const mins = cdInitialMinutesRef.current
+        const subName = currentSubjectRef.current?.name || 'General Focus'
+        const prefs = timerPrefsRef.current
+
+        playStudyChime('focusComplete')
+        callbacksRef.current.onStudySessionComplete(mins, 'timer')
+        useTimerStore.getState().setCdIsRunning(false)
+        const resetSecs = mins * 60
+        cdSecondsRef.current = resetSecs
+        useTimerStore.getState().setCdSecondsRemaining(resetSecs)
+
+        useUIStore
+          .getState()
+          .showNotice(`${mins}m countdown complete (${subName}).`, 'success')
+        if (prefs.enableDesktopNotifications) {
+          void sendStudyNotification(
+            'Countdown Complete',
+            `${mins}m ${subName} session logged.`
+          )
+        }
+      }
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        tickCountdown()
+      }
+    }
+
     if (cdIsRunning) {
       cdCompletedRef.current = false
-      cdEndTimeRef.current = Date.now() + cdSecondsRef.current * 1000
-
-      cdTimerRef.current = window.setInterval(() => {
-        const endMs = cdEndTimeRef.current
-        if (!endMs) return
-        const rem = Math.max(0, Math.ceil((endMs - Date.now()) / 1000))
-        if (rem !== cdSecondsRef.current) {
-          cdSecondsRef.current = rem
-          useTimerStore.getState().setCdSecondsRemaining(rem)
+      let initialEnd = Date.now() + cdSecondsRef.current * 1000
+      try {
+        const raw = localStorage.getItem('switch_active_timers_v1')
+        const parsed = raw ? JSON.parse(raw) : null
+        if (typeof parsed?.cdEndTimeMs === 'number' && parsed.cdEndTimeMs > 0) {
+          initialEnd = parsed.cdEndTimeMs
         }
-
-        if (rem <= 0 && !cdCompletedRef.current) {
-          cdCompletedRef.current = true
-          cdEndTimeRef.current = null
-          const mins = cdInitialMinutesRef.current
-          const subName = currentSubjectRef.current?.name || 'General Focus'
-          const prefs = timerPrefsRef.current
-
-          playStudyChime('focusComplete')
-          callbacksRef.current.onStudySessionComplete(mins, 'timer')
-          useTimerStore.getState().setCdIsRunning(false)
-          const resetSecs = mins * 60
-          cdSecondsRef.current = resetSecs
-          useTimerStore.getState().setCdSecondsRemaining(resetSecs)
-
-          useUIStore
-            .getState()
-            .showNotice(`${mins}m countdown complete (${subName}).`, 'success')
-          if (prefs.enableDesktopNotifications) {
-            void sendStudyNotification(
-              'Countdown Complete',
-              `${mins}m ${subName} session logged.`
-            )
-          }
-        }
-      }, 250)
+      } catch {
+        // Ignore
+      }
+      cdEndTimeRef.current = initialEnd
+      tickCountdown()
+      cdTimerRef.current = window.setInterval(tickCountdown, 250)
+      document.addEventListener('visibilitychange', onVisibility)
     } else {
       cdEndTimeRef.current = null
       if (cdTimerRef.current) clearInterval(cdTimerRef.current)
     }
     return () => {
       if (cdTimerRef.current) clearInterval(cdTimerRef.current)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [cdIsRunning])
 
-  // Persist active timer snapshot so paused timers survive restarts.
+  // Persist active timer snapshot including running wall-clock timestamps.
   useEffect(() => {
     const saveTimerSnapshot = () => {
       try {
@@ -324,14 +370,19 @@ export function useTimers(callbacks: TimerCallbacks) {
           swElapsedMs: swIsRunning
             ? Math.max(0, Date.now() - swStartTimeRef.current)
             : swElapsedRef.current,
+          swStartedAtMs: swIsRunning ? swStartTimeRef.current : null,
           swLaps,
           pomoMode,
           pomoFocusMinutes,
           pomoTimeLeft,
+          pomoIsRunning,
+          pomoEndTimeMs: pomoIsRunning ? pomoEndTimeRef.current : null,
           pomoCycleCount,
           pomoSelectedTree,
           cdInitialMinutes,
-          cdSecondsRemaining
+          cdSecondsRemaining,
+          cdIsRunning,
+          cdEndTimeMs: cdIsRunning ? cdEndTimeRef.current : null
         }
         localStorage.setItem(
           'switch_active_timers_v1',
@@ -344,17 +395,23 @@ export function useTimers(callbacks: TimerCallbacks) {
 
     saveTimerSnapshot()
     window.addEventListener('beforeunload', saveTimerSnapshot)
-    return () => window.removeEventListener('beforeunload', saveTimerSnapshot)
+    document.addEventListener('visibilitychange', saveTimerSnapshot)
+    return () => {
+      window.removeEventListener('beforeunload', saveTimerSnapshot)
+      document.removeEventListener('visibilitychange', saveTimerSnapshot)
+    }
   }, [
     swIsRunning,
     swLaps,
     pomoMode,
     pomoFocusMinutes,
     pomoTimeLeft,
+    pomoIsRunning,
     pomoCycleCount,
     pomoSelectedTree,
     cdInitialMinutes,
-    cdSecondsRemaining
+    cdSecondsRemaining,
+    cdIsRunning
   ])
 
   // Live window title sync (taskbar/titlebar countdown).

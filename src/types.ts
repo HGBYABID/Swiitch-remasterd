@@ -1,3 +1,9 @@
+export interface SyncMeta {
+  updatedAt?: number
+  deletedAt?: number | null
+  originDeviceId?: string
+}
+
 export interface SongItem {
   id: string
   title: string
@@ -11,14 +17,14 @@ export interface SongItem {
   mtime: number
 }
 
-export interface Subject {
+export interface Subject extends SyncMeta {
   id: string
   name: string
   color: string
   createdAt: number
 }
 
-export interface StudySession {
+export interface StudySession extends SyncMeta {
   id: string
   subjectId: string
   subjectName: string
@@ -43,7 +49,7 @@ export type TreeSpecies =
   | 'cedar'
   | 'spirit'
 
-export interface PlantedTree {
+export interface PlantedTree extends SyncMeta {
   id: string
   species: TreeSpecies
   subjectId: string
@@ -72,7 +78,7 @@ export type BuiltinThemeId =
 
 export type ThemeId = BuiltinThemeId | (string & {})
 
-export interface ThemeConfig {
+export interface ThemeConfig extends SyncMeta {
   id: ThemeId
   name: string
   category: 'dark' | 'light'
@@ -208,13 +214,13 @@ export interface AudioSettingsSnapshot {
   preservesPitch: boolean
 }
 
-export interface GoalMilestone {
+export interface GoalMilestone extends SyncMeta {
   id: string
   title: string
   completed: boolean
 }
 
-export interface GoalItem {
+export interface GoalItem extends SyncMeta {
   id: string
   title: string
   description?: string
@@ -230,7 +236,7 @@ export interface GoalItem {
   color?: string
 }
 
-export interface TaskItem {
+export interface TaskItem extends SyncMeta {
   id: string
   title: string
   description?: string
@@ -256,7 +262,7 @@ export interface MindMapNode {
   subjectId?: string
 }
 
-export interface MindMapData {
+export interface MindMapData extends SyncMeta {
   id: string
   title: string
   createdAt: number
@@ -264,7 +270,7 @@ export interface MindMapData {
   nodes: MindMapNode[]
 }
 
-export interface SongPlayRecord {
+export interface SongPlayRecord extends SyncMeta {
   songId: string
   title: string
   artist: string
@@ -273,7 +279,7 @@ export interface SongPlayRecord {
   lastPlayed: number
 }
 
-export interface UserActivityLog {
+export interface UserActivityLog extends SyncMeta {
   id: string
   type: 'study' | 'music' | 'task' | 'tree' | 'mindmap'
   title: string
@@ -341,9 +347,89 @@ export interface WorkspaceBackupPayload {
     mindMaps?: MindMapData[]
     songPlayRecords?: SongPlayRecord[]
     activityLogs?: UserActivityLog[]
+    tombstones?: SyncTombstone[]
+    settingsUpdatedAt?: number
     favorites?: string[]
     volume?: number
     loopMode?: 'none' | 'all' | 'one'
     audioSettings?: AudioSettingsSnapshot
   }
+}
+
+export type SyncEntityKind =
+  | 'subject'
+  | 'session'
+  | 'tree'
+  | 'task'
+  | 'goal'
+  | 'mindmap'
+  | 'activity'
+  | 'songPlay'
+  | 'customTheme'
+
+export interface SyncTombstone {
+  kind: SyncEntityKind
+  id: string
+  deletedAt: number
+  originDeviceId?: string
+}
+
+export interface SyncChangeRecord {
+  kind: SyncEntityKind | 'settings'
+  id: string
+  updatedAt: number
+  deletedAt: number | null
+  originDeviceId?: string
+  rev?: number
+  payload: unknown
+}
+
+export interface SyncedSettingsBundle {
+  userProfile?: { humanName: string; hollowName: string } | null
+  currentTheme: ThemeId
+  timerPreferences: TimerPreferences
+  ambientPreferences: AmbientSoundPreferences
+  switchPersonaConfig: SwitchPersonaConfig
+  streakSettings: StreakSettings
+  dailyGoalHours: number
+  focusMinutes: number
+  favorites: string[]
+  updatedAt: number
+  originDeviceId?: string
+}
+
+export type SyncMode = 'solo' | 'lan-client' | 'lan-host' | 'account'
+
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
+
+export interface SyncClientConfig {
+  mode: SyncMode
+  serverUrl: string
+  token: string
+  pairedHostName?: string
+  lastPulledRev: number
+  lastSyncedAt: number | null
+  autoSyncOnWifi: boolean
+}
+
+export interface SyncServerStatus {
+  enabled: boolean
+  running: boolean
+  port: number
+  dataDir: string
+  defaultDataDir: string
+  isCustomDataDir: boolean
+  dbBytes: number
+  localUrls: string[]
+  pairCode: string
+  hostName: string
+  currentRev: number
+  pairedDevicesCount: number
+  lastError?: string | null
+}
+
+export interface SyncResponse {
+  currentRev: number
+  serverTime: number
+  changes: SyncChangeRecord[]
 }

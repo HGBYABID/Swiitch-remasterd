@@ -43,17 +43,22 @@ Switch combines structured focus timers, task/goal scheduling, a growing Focus F
 
 ## Download & Install
 
-### Option 1: One-Click Browser Download (Linux)
+### Option 1: One-Click Browser Download (Linux & Android)
 
 Click a link below to download the latest installer directly in your web browser (auto-updated from `main`), or browse all versions on [**GitHub Releases**](https://github.com/HGBYABID/Swiitch-remasterd/releases):
 
 | Format | Best for | Direct Download |
 | --- | --- | --- |
+| **Android APK** | Android phones & tablets | [**Download `Switch-android.apk`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-android.apk) |
 | **AppImage** (Portable Executable) | Any Linux distribution | [**Download `Switch-linux-x86_64.AppImage`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-linux-x86_64.AppImage) |
 | **`.deb` Package** | Ubuntu, Debian, Linux Mint, Pop!_OS | [**Download `Switch-linux-amd64.deb`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-linux-amd64.deb) |
 | **`.rpm` Package** | Fedora, RHEL, openSUSE | [**Download `Switch-linux-x86_64.rpm`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-linux-x86_64.rpm) |
 
-#### Run from your Desktop (No Terminal Needed)
+#### Run from your Desktop or Phone (No Terminal Needed)
+
+- **Android Phone (`.apk`)**
+  1. Tap [**Download `Switch-android.apk`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-android.apk) in your phone browser and open the downloaded file to install.
+  2. Works 100% standalone offline (for single-device users), or open **Preferences → Device Sync** to pair with your Switch PC over home Wi-Fi (or a production account server).
 
 - **Universal Linux (`AppImage`)**
   1. Click [**Download `Switch-linux-x86_64.AppImage`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-linux-x86_64.AppImage) in your browser (`Downloads` folder).
@@ -141,6 +146,12 @@ pnpm tauri build
 
 7. **Backing Up Your Data**
    - Open **Preferences** and use **Export Backup** to save a portable JSON snapshot of sessions, tasks, goals, forest trees, mind maps, and preferences, or **Import Backup** to restore on another machine.
+
+8. **Offline-First Sync (Phone ↔ PC / 1TB Drive Vault)**
+   - **Single-Device Mode (Default):** Use Switch offline on just a laptop or just a phone with zero account required.
+   - **PC Vault + Wi-Fi Sync:** On desktop, open **Preferences → Device Sync**, optionally pick your 1TB hard drive folder as the SQLite vault location, and turn on **Start Phone Wi-Fi Server** to get a pairing code and QR bundle.
+   - **Phone Field Sync:** Track sessions, tasks, goals, and trees completely offline on your phone; when back on Wi-Fi with your PC open, changes merge conflict-free (`updatedAt` + tombstones) in both directions.
+   - **Standalone Production Server:** Compile `cargo build --release --bin switch_server` (`SWITCH_DATA_DIR=/var/lib/switch`) to run the same sync + multi-user account vault on an always-on server.
 
 ---
 

@@ -55,6 +55,8 @@ function readStoredFlag(key: string): boolean {
 let videoPlayKey = 0
 let noticeTimer: number | null = null
 
+export type PreferencesTab = 'themes' | 'create' | 'layout' | 'data' | 'sync'
+
 interface UIState {
   activeTab: AppTab
   videoPlayRequest: VideoPlayRequest | null
@@ -63,8 +65,11 @@ interface UIState {
   isOnboardingOpen: boolean
   isSwitchFlashing: boolean
   isThemeModalOpen: boolean
+  preferencesTab: PreferencesTab
   isSubjectModalOpen: boolean
   isSoundSettingsOpen: boolean
+  isMobileMoreOpen: boolean
+  isMobilePlayerOpen: boolean
   appNotice: AppNotice | null
 
   setActiveTab: (tab: AppTab) => void
@@ -75,8 +80,11 @@ interface UIState {
   setIsOnboardingOpen: (value: boolean) => void
   setIsSwitchFlashing: (value: boolean) => void
   setIsThemeModalOpen: (value: boolean) => void
+  openPreferences: (tab?: PreferencesTab) => void
   setIsSubjectModalOpen: (value: boolean) => void
   setIsSoundSettingsOpen: (value: boolean) => void
+  setIsMobileMoreOpen: (value: boolean) => void
+  setIsMobilePlayerOpen: (value: boolean) => void
   setAppNotice: (notice: AppNotice | null) => void
   showNotice: (text: string, tone?: AppNotice['tone']) => void
 }
@@ -89,26 +97,42 @@ export const useUIStore = create<UIState>((set) => ({
   isOnboardingOpen: false,
   isSwitchFlashing: false,
   isThemeModalOpen: false,
+  preferencesTab: 'themes',
   isSubjectModalOpen: false,
   isSoundSettingsOpen: false,
+  isMobileMoreOpen: false,
+  isMobilePlayerOpen: false,
   appNotice: null,
 
-  setActiveTab: (tab) => set({ activeTab: tab }),
+  setActiveTab: (tab) => set({ activeTab: tab, isMobileMoreOpen: false }),
   setVideoPlayRequest: (request) => set({ videoPlayRequest: request }),
   openVideoPlay: (track) => {
     videoPlayKey += 1
     set({
       videoPlayRequest: { key: videoPlayKey, track },
-      activeTab: 'videoplay'
+      activeTab: 'videoplay',
+      isMobileMoreOpen: false
     })
   },
   setIsHollowMode: (value) => set({ isHollowMode: value }),
   setIsLyricsOpen: (value) => set({ isLyricsOpen: value }),
   setIsOnboardingOpen: (value) => set({ isOnboardingOpen: value }),
   setIsSwitchFlashing: (value) => set({ isSwitchFlashing: value }),
-  setIsThemeModalOpen: (value) => set({ isThemeModalOpen: value }),
+  setIsThemeModalOpen: (value) =>
+    set((state) => ({
+      isThemeModalOpen: value,
+      preferencesTab: value ? state.preferencesTab : 'themes'
+    })),
+  openPreferences: (tab = 'themes') =>
+    set({
+      isThemeModalOpen: true,
+      preferencesTab: tab,
+      isMobileMoreOpen: false
+    }),
   setIsSubjectModalOpen: (value) => set({ isSubjectModalOpen: value }),
   setIsSoundSettingsOpen: (value) => set({ isSoundSettingsOpen: value }),
+  setIsMobileMoreOpen: (value) => set({ isMobileMoreOpen: value }),
+  setIsMobilePlayerOpen: (value) => set({ isMobilePlayerOpen: value }),
   setAppNotice: (notice) => set({ appNotice: notice }),
   showNotice: (text, tone = 'info') => {
     if (noticeTimer !== null) window.clearTimeout(noticeTimer)

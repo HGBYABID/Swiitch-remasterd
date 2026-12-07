@@ -30,6 +30,8 @@ import {
   DownloadIcon,
   UploadIcon
 } from './Icons'
+import { SyncSettingsPanel } from './SyncSettingsPanel'
+import type { PreferencesTab } from '../store/useUIStore'
 
 interface ThemeCustomizerProps {
   isOpen: boolean
@@ -62,9 +64,19 @@ interface ThemeCustomizerProps {
     goals: number
     mindMaps: number
   }
+  initialTab?: PreferencesTab
+  onSyncNow?: (options?: { forceFull?: boolean; silent?: boolean }) => Promise<boolean>
+  onPairWithServer?: (params: { serverUrl: string; pairCode: string }) => Promise<void>
+  onAuthenticateAccount?: (params: {
+    serverUrl: string
+    username: string
+    password: string
+    isRegister?: boolean
+  }) => Promise<void>
+  onDisconnectSync?: () => Promise<void>
 }
 
-type CustomizerTab = 'themes' | 'create' | 'layout' | 'data'
+type CustomizerTab = PreferencesTab
 
 interface DraftThemeColors {
   id: string | null
@@ -127,9 +139,14 @@ export function ThemeCustomizer({
   onChangeStreakSettings,
   onExportBackup,
   onImportBackup,
-  dataSummary
+  dataSummary,
+  initialTab = 'themes',
+  onSyncNow,
+  onPairWithServer,
+  onAuthenticateAccount,
+  onDisconnectSync
 }: ThemeCustomizerProps) {
-  const [activeTab, setActiveTab] = useState<CustomizerTab>('themes')
+  const [activeTab, setActiveTab] = useState<CustomizerTab>(initialTab)
   const [draft, setDraft] = useState<DraftThemeColors>(() =>
     makeDraftFromTheme(findThemeById(currentTheme, customThemes), true)
   )
@@ -142,14 +159,14 @@ export function ThemeCustomizer({
 
   useEffect(() => {
     if (isOpen) {
-      setActiveTab('themes')
+      setActiveTab(initialTab || 'themes')
       setPendingBackup(null)
       setBackupStatus(null)
       setHumanNameEdit(userProfile?.humanName || '')
       setHollowNameEdit(userProfile?.hollowName || '')
       setProfileSavedMsg(false)
     }
-  }, [isOpen, userProfile])
+  }, [isOpen, initialTab, userProfile])
 
   if (!isOpen) return null
 
@@ -334,6 +351,13 @@ export function ThemeCustomizer({
             onClick={() => setActiveTab('data')}
           >
             Data & Backups
+          </button>
+          <button
+            type="button"
+            className={`theme-tab-btn ${activeTab === 'sync' ? 'active' : ''}`}
+            onClick={() => setActiveTab('sync')}
+          >
+            Device Sync
           </button>
         </div>
 
@@ -1460,6 +1484,18 @@ export function ThemeCustomizer({
               )}
             </div>
           )}
+          {activeTab === 'sync' &&
+            onSyncNow &&
+            onPairWithServer &&
+            onAuthenticateAccount &&
+            onDisconnectSync && (
+              <SyncSettingsPanel
+                onSyncNow={onSyncNow}
+                onPairWithServer={onPairWithServer}
+                onAuthenticateAccount={onAuthenticateAccount}
+                onDisconnectSync={onDisconnectSync}
+              />
+            )}
         </div>
       </div>
     </div>

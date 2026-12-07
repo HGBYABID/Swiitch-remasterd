@@ -34,6 +34,7 @@ import { NamidaPlayer } from "./components/NamidaPlayer";
 import { VideoPlay } from "./components/VideoPlay";
 import { AITab } from "./components/AITab";
 import { Sidebar } from "./components/Sidebar";
+import { MobileBottomDock, MobileSubTabBar } from "./components/MobileNav";
 import { MusicLibrary } from "./components/MusicLibrary";
 import { BottomPlayer } from "./components/BottomPlayer";
 import { TopBar } from "./components/TopBar";
@@ -43,6 +44,7 @@ import { useStudyStore } from "./store/useStudyStore";
 import { applyRateAndPitch, useAudioEngine } from "./hooks/useAudioEngine";
 import { useTimers } from "./hooks/useTimers";
 import { useStudyPersistence } from "./hooks/useStudyPersistence";
+import { useSyncEngine } from "./hooks/useSyncEngine";
 import { useWorkspaceBackup } from "./hooks/useWorkspaceBackup";
 
 import switchHumanSound from "./assets/switch.mp3";
@@ -150,6 +152,7 @@ export default function App() {
 
   // Modals state
   const isThemeModalOpen = useUIStore((state) => state.isThemeModalOpen);
+  const preferencesTab = useUIStore((state) => state.preferencesTab);
   const setIsThemeModalOpen = useUIStore(
     (state) => state.setIsThemeModalOpen,
   );
@@ -184,6 +187,12 @@ export default function App() {
   const setAudioError = useMusicStore((state) => state.setAudioError);
 
   useStudyPersistence();
+  const {
+    syncNow,
+    pairWithServer,
+    authenticateAccount,
+    disconnectSync,
+  } = useSyncEngine();
 
   const handleOnboardingComplete = async (
     humanName: string,
@@ -238,6 +247,17 @@ export default function App() {
     setUserProfile(profile);
     void window.api?.saveUserProfile?.(profile);
   };
+
+  useEffect(() => {
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (!metaTheme) return;
+    if (isHollowMode) {
+      metaTheme.setAttribute("content", "#050102");
+    } else {
+      const theme = findThemeById(currentTheme, customThemes);
+      metaTheme.setAttribute("content", theme.bgPrimary);
+    }
+  }, [isHollowMode, currentTheme, customThemes]);
 
   // Toggle THE SWITCH between Human Focus and Hollow Mode (applies & restores persona rules)
   const handleToggleSwitch = () => {
@@ -781,7 +801,10 @@ export default function App() {
           onToggleTask={handleToggleTask}
           onAdvanceGoal={handleAdvanceGoal}
           onToggleSwitch={handleToggleSwitch}
+          onSyncNow={() => syncNow()}
         />
+
+        <MobileSubTabBar />
 
         <main
           className={`startup-workspace-scroll ${activeTab === "cinematic" ? "cinematic-active-mode" : ""} ${activeTab === "ai" ? "ai-active-mode" : ""}`}
@@ -1067,6 +1090,8 @@ export default function App() {
           onToggleMute={toggleMute}
           onCycleLoop={cycleLoopMode}
         />
+
+        <MobileBottomDock />
       </div>
 
       {/* Lyrics Panel Modal / Drawer (Requirement 4: Auto & Manual, Show/Hide) */}
@@ -1139,6 +1164,11 @@ export default function App() {
           goals: goals.length,
           mindMaps: mindMaps.length,
         }}
+        initialTab={preferencesTab}
+        onSyncNow={syncNow}
+        onPairWithServer={pairWithServer}
+        onAuthenticateAccount={authenticateAccount}
+        onDisconnectSync={disconnectSync}
       />
 
       {/* Equalizer & Audio Engine Modal */}

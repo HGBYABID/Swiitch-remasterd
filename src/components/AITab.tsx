@@ -11,12 +11,12 @@ import {
   clearAiSession,
   fillAiPrompt,
   hiddenAiPanes,
-  isTauriRuntime,
   reloadAiPane,
   syncAiPanes,
   type AiPaneBounds,
   type AiProvider
 } from '../aiApi'
+import { isAndroidRuntime, isTauriRuntime } from '../tauriApiBridge'
 import { useUIStore } from '../store/useUIStore'
 import { RefreshIcon, SparklesIcon } from './Icons'
 
@@ -55,7 +55,7 @@ export function AITab() {
   const [sending, setSending] = useState(false)
   const [clearArmed, setClearArmed] = useState<AiProvider | null>(null)
   const [paneError, setPaneError] = useState<string | null>(null)
-  const [isDesktop] = useState(isTauriRuntime)
+  const [isDesktop] = useState(() => isTauriRuntime() && !isAndroidRuntime())
 
   const qwenRef = useRef<HTMLDivElement>(null)
   const deepseekRef = useRef<HTMLDivElement>(null)
@@ -78,7 +78,7 @@ export function AITab() {
   overlayRef.current = overlaysOpen
 
   const syncNow = useCallback(() => {
-    if (!isTauriRuntime()) return
+    if (!isDesktop) return
     void syncAiPanes([
       paneBounds(
         'qwen',
@@ -114,7 +114,7 @@ export function AITab() {
   }, [mode, overlaysOpen, scheduleSync])
 
   useEffect(() => {
-    if (!isTauriRuntime()) return
+    if (!isDesktop) return
     const surfaces = [qwenRef.current, deepseekRef.current].filter(
       (el): el is HTMLDivElement => el !== null
     )
@@ -135,9 +135,9 @@ export function AITab() {
   // this tab unmounts. The backend keeps the sites alive for instant reuse.
   useEffect(() => {
     return () => {
-      if (isTauriRuntime()) void syncAiPanes(hiddenAiPanes())
+      if (isDesktop) void syncAiPanes(hiddenAiPanes())
     }
-  }, [])
+  }, [isDesktop])
 
   useEffect(() => {
     return () => {
@@ -298,12 +298,27 @@ export function AITab() {
       ) : (
         <div className="ai-desktop-only">
           <SparklesIcon size={24} />
-          <h2>AI Workspace runs in the desktop app</h2>
+          <h2>AI Workspace (Mobile / Web Mode)</h2>
           <p>
-            Embedded Qwen and DeepSeek panes need the Tauri webview. Start
-            Switch with <code>pnpm tauri dev</code> or install the desktop
-            build.
+            Embedded side-by-side desktop webviews are available on Switch PC.
+            On phone or browser, launch Qwen or DeepSeek directly in a dedicated tab:
           </p>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '6px' }}>
+            {(['qwen', 'deepseek'] as AiProvider[])
+              .filter((p) => mode === 'both' || mode === p)
+              .map((provider) => (
+                <a
+                  key={provider}
+                  href={AI_PROVIDERS[provider].url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary"
+                  style={{ textDecoration: 'none' }}
+                >
+                  Open {AI_PROVIDERS[provider].name}
+                </a>
+              ))}
+          </div>
         </div>
       )}
 

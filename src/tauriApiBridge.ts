@@ -1,5 +1,15 @@
 import { invoke } from '@tauri-apps/api/core'
+import { createWebMusicApi } from './storage/webApiAdapter'
+import type { SyncServerStatus } from './types'
 import type { MusicAPI, SongItem, VideoFileItem, YoutubeStream, YoutubeVideo } from './vite-env'
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+export function isAndroidRuntime(): boolean {
+  return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
+}
 
 let cachedMediaPort: number | null = null
 let portPromise: Promise<number> | null = null
@@ -22,6 +32,17 @@ async function fetchMediaPort(): Promise<number> {
 }
 
 export function setupTauriBridge() {
+  if (!isTauriRuntime() || isAndroidRuntime()) {
+    const webApi = createWebMusicApi()
+    window.api = webApi
+    window.electron = {
+      ipcRenderer: {
+        invoke: async () => null
+      }
+    }
+    return
+  }
+
   // Eagerly resolve local HTTP streaming server port at startup
   void fetchMediaPort()
 
@@ -351,6 +372,50 @@ export function setupTauriBridge() {
       } catch (err: any) {
         console.error('Failed to download YouTube video:', err)
         return { success: false, error: err?.message || String(err) }
+      }
+    },
+
+    getSyncServerStatus: async (): Promise<SyncServerStatus | null> => {
+      try {
+        return await invoke<SyncServerStatus>('get_sync_server_status')
+      } catch (err) {
+        console.warn('get_sync_server_status failed:', err)
+        return null
+      }
+    },
+
+    configureSyncServer: async (options: {
+      enabled: boolean
+      dataDir?: string | null
+      port?: number | null
+    }): Promise<SyncServerStatus | null> => {
+      try {
+        return await invoke<SyncServerStatus>('configure_sync_server', {
+          enabled: options.enabled,
+          dataDir: options.dataDir ?? null,
+          port: options.port ?? null
+        })
+      } catch (err) {
+        console.error('configure_sync_server failed:', err)
+        return null
+      }
+    },
+
+    regeneratePairCode: async (): Promise<SyncServerStatus | null> => {
+      try {
+        return await invoke<SyncServerStatus>('regenerate_pair_code')
+      } catch (err) {
+        console.error('regenerate_pair_code failed:', err)
+        return null
+      }
+    },
+
+    selectSyncDataDir: async (): Promise<string | null> => {
+      try {
+        return await invoke<string | null>('select_sync_data_dir')
+      } catch (err) {
+        console.error('select_sync_data_dir failed:', err)
+        return null
       }
     }
   }

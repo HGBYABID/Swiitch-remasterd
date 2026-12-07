@@ -3,6 +3,7 @@ import { useStudyStore } from '../store/useStudyStore'
 import { useUIStore } from '../store/useUIStore'
 import { formatTime, getTrackVisualTheme } from '../utils/artUtils'
 import {
+  CloseIcon,
   EqualizerIcon,
   LoopIcon,
   LyricsIcon,
@@ -38,6 +39,10 @@ export function BottomPlayer({
   const setActiveTab = useUIStore((state) => state.setActiveTab)
   const isLyricsOpen = useUIStore((state) => state.isLyricsOpen)
   const setIsLyricsOpen = useUIStore((state) => state.setIsLyricsOpen)
+  const isMobilePlayerOpen = useUIStore((state) => state.isMobilePlayerOpen)
+  const setIsMobilePlayerOpen = useUIStore(
+    (state) => state.setIsMobilePlayerOpen
+  )
   const setIsSoundSettingsOpen = useUIStore(
     (state) => state.setIsSoundSettingsOpen
   )
@@ -67,11 +72,18 @@ export function BottomPlayer({
     : null
 
   return (
-    <footer className="docked-floating-player">
-      <div
-        className="docked-track-meta"
-        onClick={() => setActiveTab('music')}
-      >
+    <>
+      <footer className="docked-floating-player">
+        <div
+          className="docked-track-meta"
+          onClick={() => {
+            if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+              setIsMobilePlayerOpen(true)
+            } else {
+              setActiveTab('music')
+            }
+          }}
+        >
         <div
           className={`docked-thumb ${isPlaying ? 'docked-thumb-spin' : ''}`}
           style={{
@@ -221,5 +233,144 @@ export function BottomPlayer({
         </button>
       </div>
     </footer>
+
+      {isMobilePlayerOpen && (
+        <div
+          className="mobile-now-playing-backdrop"
+          onClick={() => setIsMobilePlayerOpen(false)}
+        >
+          <div
+            className="mobile-now-playing-sheet"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mobile-sheet-handle" />
+            <div className="mobile-now-playing-header">
+              <span>Now Playing</span>
+              <button
+                type="button"
+                className="icon-close-btn"
+                onClick={() => setIsMobilePlayerOpen(false)}
+                aria-label="Close"
+              >
+                <CloseIcon size={16} />
+              </button>
+            </div>
+
+            <div
+              className="mobile-now-playing-art"
+              style={{
+                background: currentArtTheme
+                  ? currentArtTheme.bg
+                  : 'linear-gradient(135deg, var(--accent-primary) 0%, #1e1b4b 100%)'
+              }}
+            >
+              <MusicIcon size={46} color="#ffffff" />
+            </div>
+
+            <div className="mobile-now-playing-meta">
+              <strong>{currentSong ? currentSong.title : 'No track selected'}</strong>
+              <span>{currentSong ? currentSong.artist : 'Open Audio Library to pick a track'}</span>
+            </div>
+
+            <div className="mobile-now-playing-scrubber">
+              <div
+                className="progress-bar-track"
+                onClick={(e) => {
+                  if (!duration) return
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  const clickX = e.clientX - rect.left
+                  const ratio = Math.max(0, Math.min(1, clickX / rect.width))
+                  onSeek(ratio * duration)
+                }}
+              >
+                <div
+                  className="progress-fill"
+                  style={{
+                    width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%`
+                  }}
+                />
+              </div>
+              <div className="mobile-now-playing-times">
+                <span>{formatTime(currentTime)}</span>
+                <span>{formatTime(duration)}</span>
+              </div>
+            </div>
+
+            <div className="mobile-now-playing-controls">
+              <button
+                type="button"
+                className={`player-sub-btn ${isShuffle ? 'active' : ''}`}
+                onClick={() => setIsShuffle(!isShuffle)}
+              >
+                <ShuffleIcon
+                  size={18}
+                  color={isShuffle ? 'var(--accent-primary)' : 'currentColor'}
+                />
+              </button>
+              <button type="button" className="player-main-btn" onClick={onPrev}>
+                <SkipBackIcon size={24} />
+              </button>
+              <button
+                type="button"
+                className="player-play-btn mobile-play-lg"
+                onClick={onTogglePlay}
+              >
+                {isPlaying ? <PauseIcon size={24} /> : <PlayIcon size={24} />}
+              </button>
+              <button type="button" className="player-main-btn" onClick={onNext}>
+                <SkipForwardIcon size={24} />
+              </button>
+              <button
+                type="button"
+                className={`player-sub-btn ${loopMode !== 'none' ? 'active' : ''}`}
+                onClick={onCycleLoop}
+              >
+                <LoopIcon
+                  size={18}
+                  mode={loopMode}
+                  color={loopMode !== 'none' ? 'var(--accent-primary)' : 'currentColor'}
+                />
+              </button>
+            </div>
+
+            <div className="mobile-now-playing-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setIsMobilePlayerOpen(false)
+                  setIsLyricsOpen(!isLyricsOpen)
+                }}
+              >
+                <LyricsIcon size={15} />
+                <span>Lyrics</span>
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setIsMobilePlayerOpen(false)
+                  setIsSoundSettingsOpen(true)
+                }}
+              >
+                <EqualizerIcon size={15} />
+                <span>Sound & EQ</span>
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setIsMobilePlayerOpen(false)
+                  setActiveTab('music')
+                }}
+              >
+                <MusicIcon size={15} />
+                <span>Library</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

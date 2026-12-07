@@ -28,7 +28,8 @@ const ARRAY_LIMITS: Record<string, number> = {
   mindMaps: 1_000,
   songPlayRecords: 5_000,
   activityLogs: 500,
-  favorites: 10_000
+  favorites: 10_000,
+  tombstones: 20_000
 }
 
 export type BackupValidationResult =
@@ -450,6 +451,28 @@ function validateAudioSettings(record: UnknownRecord) {
   readBoolean(record, 'preservesPitch')
 }
 
+function validateTombstones(items: unknown[]): UnknownRecord[] {
+  const kinds = [
+    'subject',
+    'session',
+    'tree',
+    'task',
+    'goal',
+    'mindmap',
+    'activity',
+    'songPlay',
+    'customTheme'
+  ] as const
+  return items.map((item, index) => {
+    const record = requireRecord(item, `Tombstone ${index + 1}`)
+    readEnum(record, 'kind', kinds, true)
+    requireId(record)
+    readNumber(record, 'deletedAt', { required: true, min: 0, max: 1e15 })
+    readString(record, 'originDeviceId', MAX_ID_LENGTH)
+    return record
+  })
+}
+
 export function validateWorkspaceBackup(raw: unknown): BackupValidationResult {
   try {
     const sanitizedRoot = sanitizeValue(raw, 0, { nodes: 0 })
@@ -516,11 +539,17 @@ export function validateWorkspaceBackup(raw: unknown): BackupValidationResult {
         requireArray(data.favorites, 'Favorites', ARRAY_LIMITS.favorites)
       )
     }
+    if (data.tombstones !== undefined) {
+      data.tombstones = validateTombstones(
+        requireArray(data.tombstones, 'Tombstones', ARRAY_LIMITS.tombstones)
+      )
+    }
 
     readString(data, 'currentFolder', 4_096)
     readString(data, 'currentTheme', 200)
     readNumber(data, 'focusMinutes', { min: 0, max: 1_440 })
     readNumber(data, 'dailyGoalHours', { min: 0, max: 24 })
+    readNumber(data, 'settingsUpdatedAt', { min: 0, max: 1e15 })
     readNumber(data, 'volume', { min: 0, max: 1 })
     readEnum(data, 'loopMode', ['none', 'all', 'one'] as const)
 

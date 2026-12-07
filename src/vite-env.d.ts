@@ -96,6 +96,14 @@ export interface MusicAPI {
     folderPath?: string
     maxHeight?: number
   }) => Promise<{ success: boolean; filename?: string; path?: string; error?: string }>
+  getSyncServerStatus?: () => Promise<import('./types').SyncServerStatus | null>
+  configureSyncServer?: (options: {
+    enabled: boolean
+    dataDir?: string | null
+    port?: number | null
+  }) => Promise<import('./types').SyncServerStatus | null>
+  regeneratePairCode?: () => Promise<import('./types').SyncServerStatus | null>
+  selectSyncDataDir?: () => Promise<string | null>
 }
 
 declare global {

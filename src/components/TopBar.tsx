@@ -2,7 +2,8 @@ import { useMusicStore } from '../store/useMusicStore'
 import { useStudyStore } from '../store/useStudyStore'
 import { useTimerStore } from '../store/useTimerStore'
 import { useUIStore } from '../store/useUIStore'
-import { EqualizerIcon, PaletteIcon } from './Icons'
+import { EqualizerIcon, PaletteIcon, SyncIcon } from './Icons'
+import { isAndroidRuntime, isTauriRuntime } from '../tauriApiBridge'
 
 const TAB_TITLES: Record<string, string> = {
   dashboard: 'Overview',
@@ -29,6 +30,7 @@ interface TopBarProps {
   onToggleTask: (taskId: string) => void
   onAdvanceGoal: (goalId: string) => void
   onToggleSwitch: () => void
+  onSyncNow?: () => Promise<boolean>
 }
 
 export function TopBar({
@@ -36,7 +38,8 @@ export function TopBar({
   onDismissAudioError,
   onToggleTask,
   onAdvanceGoal,
-  onToggleSwitch
+  onToggleSwitch,
+  onSyncNow
 }: TopBarProps) {
   const activeTab = useUIStore((state) => state.activeTab)
   const setActiveTab = useUIStore((state) => state.setActiveTab)
@@ -47,9 +50,15 @@ export function TopBar({
     (state) => state.setIsSubjectModalOpen
   )
   const setIsThemeModalOpen = useUIStore((state) => state.setIsThemeModalOpen)
+  const openPreferences = useUIStore((state) => state.openPreferences)
   const setIsSoundSettingsOpen = useUIStore(
     (state) => state.setIsSoundSettingsOpen
   )
+
+  const syncConfig = useStudyStore((state) => state.syncConfig)
+  const syncStatus = useStudyStore((state) => state.syncStatus)
+  const pendingSyncCount = useStudyStore((state) => state.pendingSyncCount)
+  const isDesktop = isTauriRuntime() && !isAndroidRuntime()
 
   const subjects = useStudyStore((state) => state.subjects)
   const selectedSubjectId = useStudyStore((state) => state.selectedSubjectId)
@@ -171,6 +180,36 @@ export function TopBar({
             onClick={() => setActiveTab('pomodoro')}
           >
             <span>Start Focus</span>
+          </button>
+
+          <button
+            type="button"
+            className={`topbar-sync-btn sync-${syncStatus}`}
+            onClick={() => {
+              if (syncConfig.mode !== 'solo' || isDesktop) {
+                if (syncStatus === 'error' || (!isDesktop && syncConfig.mode === 'solo')) {
+                  openPreferences('sync')
+                } else if (onSyncNow) {
+                  void onSyncNow()
+                }
+              } else {
+                openPreferences('sync')
+              }
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              openPreferences('sync')
+            }}
+            title={
+              syncConfig.mode === 'solo' && !isDesktop
+                ? 'Device Sync (Solo Mode — click to connect PC or Account)'
+                : `Sync status: ${syncStatus}${pendingSyncCount ? ` (${pendingSyncCount} pending)` : ''}. Click to sync now, right-click for settings.`
+            }
+          >
+            <SyncIcon size={14} className={syncStatus === 'syncing' ? 'spin-icon' : ''} />
+            {pendingSyncCount > 0 && (
+              <span className="topbar-sync-badge">{pendingSyncCount}</span>
+            )}
           </button>
 
           <button

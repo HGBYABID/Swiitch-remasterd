@@ -10,6 +10,12 @@ import type {
   StudySession,
   Subject,
   SwitchPersonaConfig,
+  SyncChangeRecord,
+  SyncClientConfig,
+  SyncEntityKind,
+  SyncMeta,
+  SyncStatus,
+  SyncTombstone,
   TaskItem,
   ThemeConfig,
   ThemeId,
@@ -23,6 +29,15 @@ import {
   DEFAULT_SWITCH_PERSONA_CONFIG,
   DEFAULT_TIMER_PREFERENCES
 } from '../themes'
+import {
+  enqueuePendingMutations,
+  readSyncConfigSync
+} from '../storage/idbStore'
+import {
+  getOrCreateDeviceId,
+  stampCollectionMutation,
+  type LocalSyncSnapshot
+} from '../utils/syncMerge'
 
 export interface UserProfile {
   humanName: string
@@ -77,31 +92,36 @@ const DEFAULT_SUBJECTS: Subject[] = [
     id: 'math',
     name: 'Mathematics',
     color: '#c6ff00',
-    createdAt: 1700000000000
+    createdAt: 1700000000000,
+    updatedAt: 1700000000000
   },
   {
     id: 'cs',
     name: 'Computer Science',
     color: '#38bdf8',
-    createdAt: 1700000010000
+    createdAt: 1700000010000,
+    updatedAt: 1700000010000
   },
   {
     id: 'lit',
     name: 'Literature & Writing',
     color: '#ff782d',
-    createdAt: 1700000020000
+    createdAt: 1700000020000,
+    updatedAt: 1700000020000
   },
   {
     id: 'lang',
     name: 'Languages',
     color: '#10b981',
-    createdAt: 1700000030000
+    createdAt: 1700000030000,
+    updatedAt: 1700000030000
   },
   {
     id: 'science',
     name: 'Natural Sciences',
     color: '#f43f5e',
-    createdAt: 1700000040000
+    createdAt: 1700000040000,
+    updatedAt: 1700000040000
   }
 ]
 
@@ -134,6 +154,48 @@ function readTrees(): PlantedTree[] {
     : []
 }
 
+function queueMutationsIfNeeded(mutations: SyncChangeRecord[]) {
+  if (mutations.length === 0) return
+  void enqueuePendingMutations(mutations).then((count) => {
+    useStudyStore.setState({ pendingSyncCount: count })
+  })
+}
+
+function queueSettingsMutation(state: StudyState, updatedAt: number) {
+  if (!state.isDataHydrated) return
+  let favorites: string[] = []
+  try {
+    const raw = localStorage.getItem('study_music_favorites')
+    const parsed = raw ? JSON.parse(raw) : []
+    if (Array.isArray(parsed)) favorites = parsed
+  } catch {
+    favorites = []
+  }
+
+  queueMutationsIfNeeded([
+    {
+      kind: 'settings',
+      id: 'workspace_settings',
+      updatedAt,
+      deletedAt: null,
+      originDeviceId: getOrCreateDeviceId(),
+      payload: {
+        userProfile: state.userProfile,
+        currentTheme: state.currentTheme,
+        timerPreferences: state.timerPreferences,
+        ambientPreferences: state.ambientPreferences,
+        switchPersonaConfig: state.switchPersonaConfig,
+        streakSettings: state.streakSettings,
+        dailyGoalHours: state.dailyGoalHours,
+        focusMinutes: state.focusMinutes,
+        favorites,
+        updatedAt,
+        originDeviceId: getOrCreateDeviceId()
+      }
+    }
+  ])
+}
+
 interface StudyState {
   customThemes: ThemeConfig[]
   layoutSettings: LayoutSettings
@@ -158,6 +220,15 @@ interface StudyState {
   activityLogs: UserActivityLog[]
   userProfile: UserProfile | null
 
+  // Sync & tombstone metadata
+  tombstones: Record<string, SyncTombstone>
+  settingsUpdatedAt: number
+  isDataHydrated: boolean
+  syncConfig: SyncClientConfig
+  syncStatus: SyncStatus
+  pendingSyncCount: number
+  lastSyncError: string | null
+
   setCustomThemes: Setter<ThemeConfig[]>
   setLayoutSettings: Setter<LayoutSettings>
   setCurrentTheme: Setter<ThemeId>
@@ -180,6 +251,41 @@ interface StudyState {
   setSongPlayRecords: Setter<SongPlayRecord[]>
   setActivityLogs: Setter<UserActivityLog[]>
   setUserProfile: Setter<UserProfile | null>
+
+  setTombstones: (tombstones: Record<string, SyncTombstone>) => void
+  setSettingsUpdatedAt: (ts: number) => void
+  setIsDataHydrated: (hydrated: boolean) => void
+  setSyncConfig: Setter<SyncClientConfig>
+  setSyncStatus: (status: SyncStatus) => void
+  setPendingSyncCount: (count: number) => void
+  setLastSyncError: (error: string | null) => void
+  applyRemoteSyncSnapshot: (snapshot: LocalSyncSnapshot) => void
+}
+
+function updateStampedCollection<K extends keyof StudyState, T extends SyncMeta>(
+  set: (fn: (state: StudyState) => Partial<StudyState>) => void,
+  field: K,
+  kind: SyncEntityKind,
+  value: T[] | ((prev: T[]) => T[])
+) {
+  set((state) => {
+    const prev = state[field] as unknown as T[]
+    const next = resolveUpdate(value, prev)
+    if (!state.isDataHydrated) {
+      return { [field]: next } as unknown as Partial<StudyState>
+    }
+    const stamped = stampCollectionMutation(
+      kind,
+      prev,
+      next,
+      state.tombstones
+    )
+    queueMutationsIfNeeded(stamped.mutations)
+    return {
+      [field]: stamped.items,
+      tombstones: stamped.tombstones
+    } as unknown as Partial<StudyState>
+  })
 }
 
 export const useStudyStore = create<StudyState>((set) => ({
@@ -231,58 +337,95 @@ export const useStudyStore = create<StudyState>((set) => ({
   activityLogs: readJson<UserActivityLog[]>('study_activity_logs', []),
   userProfile: null,
 
+  tombstones: readJson<Record<string, SyncTombstone>>('switch_tombstones', {}),
+  settingsUpdatedAt: readNumber('switch_settings_updated_at', 0),
+  isDataHydrated: false,
+  syncConfig: readSyncConfigSync(),
+  syncStatus: 'idle',
+  pendingSyncCount: 0,
+  lastSyncError: null,
+
   setCustomThemes: (value) =>
-    set((state) => ({
-      customThemes: resolveUpdate(value, state.customThemes)
-    })),
+    updateStampedCollection(set, 'customThemes', 'customTheme', value),
   setLayoutSettings: (value) =>
     set((state) => ({
       layoutSettings: resolveUpdate(value, state.layoutSettings)
     })),
   setCurrentTheme: (value) =>
-    set((state) => ({
-      currentTheme: resolveUpdate(value, state.currentTheme)
-    })),
+    set((state) => {
+      const next = resolveUpdate(value, state.currentTheme)
+      if (!state.isDataHydrated) return { currentTheme: next }
+      const now = Date.now()
+      const nextState = { ...state, currentTheme: next, settingsUpdatedAt: now }
+      queueSettingsMutation(nextState, now)
+      return { currentTheme: next, settingsUpdatedAt: now }
+    }),
   setFocusMinutes: (value) =>
-    set((state) => ({
-      focusMinutes: resolveUpdate(value, state.focusMinutes)
-    })),
+    set((state) => {
+      const next = resolveUpdate(value, state.focusMinutes)
+      if (!state.isDataHydrated) return { focusMinutes: next }
+      const now = Date.now()
+      const nextState = { ...state, focusMinutes: next, settingsUpdatedAt: now }
+      queueSettingsMutation(nextState, now)
+      return { focusMinutes: next, settingsUpdatedAt: now }
+    }),
   setDailyGoalHours: (value) =>
-    set((state) => ({
-      dailyGoalHours: resolveUpdate(value, state.dailyGoalHours)
-    })),
+    set((state) => {
+      const next = resolveUpdate(value, state.dailyGoalHours)
+      if (!state.isDataHydrated) return { dailyGoalHours: next }
+      const now = Date.now()
+      const nextState = { ...state, dailyGoalHours: next, settingsUpdatedAt: now }
+      queueSettingsMutation(nextState, now)
+      return { dailyGoalHours: next, settingsUpdatedAt: now }
+    }),
   setSubjects: (value) =>
-    set((state) => ({ subjects: resolveUpdate(value, state.subjects) })),
+    updateStampedCollection(set, 'subjects', 'subject', value),
   setSelectedSubjectId: (value) =>
     set((state) => ({
       selectedSubjectId: resolveUpdate(value, state.selectedSubjectId)
     })),
   setSessions: (value) =>
-    set((state) => ({ sessions: resolveUpdate(value, state.sessions) })),
+    updateStampedCollection(set, 'sessions', 'session', value),
   setPlantedTrees: (value) =>
-    set((state) => ({
-      plantedTrees: resolveUpdate(value, state.plantedTrees)
-    })),
-  setTasks: (value) =>
-    set((state) => ({ tasks: resolveUpdate(value, state.tasks) })),
-  setGoals: (value) =>
-    set((state) => ({ goals: resolveUpdate(value, state.goals) })),
+    updateStampedCollection(set, 'plantedTrees', 'tree', value),
+  setTasks: (value) => updateStampedCollection(set, 'tasks', 'task', value),
+  setGoals: (value) => updateStampedCollection(set, 'goals', 'goal', value),
   setTimerPreferences: (value) =>
-    set((state) => ({
-      timerPreferences: resolveUpdate(value, state.timerPreferences)
-    })),
+    set((state) => {
+      const next = resolveUpdate(value, state.timerPreferences)
+      if (!state.isDataHydrated) return { timerPreferences: next }
+      const now = Date.now()
+      const nextState = { ...state, timerPreferences: next, settingsUpdatedAt: now }
+      queueSettingsMutation(nextState, now)
+      return { timerPreferences: next, settingsUpdatedAt: now }
+    }),
   setAmbientPreferences: (value) =>
-    set((state) => ({
-      ambientPreferences: resolveUpdate(value, state.ambientPreferences)
-    })),
+    set((state) => {
+      const next = resolveUpdate(value, state.ambientPreferences)
+      if (!state.isDataHydrated) return { ambientPreferences: next }
+      const now = Date.now()
+      const nextState = { ...state, ambientPreferences: next, settingsUpdatedAt: now }
+      queueSettingsMutation(nextState, now)
+      return { ambientPreferences: next, settingsUpdatedAt: now }
+    }),
   setSwitchPersonaConfig: (value) =>
-    set((state) => ({
-      switchPersonaConfig: resolveUpdate(value, state.switchPersonaConfig)
-    })),
+    set((state) => {
+      const next = resolveUpdate(value, state.switchPersonaConfig)
+      if (!state.isDataHydrated) return { switchPersonaConfig: next }
+      const now = Date.now()
+      const nextState = { ...state, switchPersonaConfig: next, settingsUpdatedAt: now }
+      queueSettingsMutation(nextState, now)
+      return { switchPersonaConfig: next, settingsUpdatedAt: now }
+    }),
   setStreakSettings: (value) =>
-    set((state) => ({
-      streakSettings: resolveUpdate(value, state.streakSettings)
-    })),
+    set((state) => {
+      const next = resolveUpdate(value, state.streakSettings)
+      if (!state.isDataHydrated) return { streakSettings: next }
+      const now = Date.now()
+      const nextState = { ...state, streakSettings: next, settingsUpdatedAt: now }
+      queueSettingsMutation(nextState, now)
+      return { streakSettings: next, settingsUpdatedAt: now }
+    }),
   setActiveTaskId: (value) =>
     set((state) => ({
       activeTaskId: resolveUpdate(value, state.activeTaskId)
@@ -296,17 +439,57 @@ export const useStudyStore = create<StudyState>((set) => ({
       lastCompletedPrompt: resolveUpdate(value, state.lastCompletedPrompt)
     })),
   setMindMaps: (value) =>
-    set((state) => ({ mindMaps: resolveUpdate(value, state.mindMaps) })),
+    updateStampedCollection(set, 'mindMaps', 'mindmap', value),
   setSongPlayRecords: (value) =>
-    set((state) => ({
-      songPlayRecords: resolveUpdate(value, state.songPlayRecords)
-    })),
+    updateStampedCollection(set, 'songPlayRecords', 'songPlay', value),
   setActivityLogs: (value) =>
-    set((state) => ({
-      activityLogs: resolveUpdate(value, state.activityLogs)
-    })),
+    updateStampedCollection(set, 'activityLogs', 'activity', value),
   setUserProfile: (value) =>
+    set((state) => {
+      const next = resolveUpdate(value, state.userProfile)
+      if (!state.isDataHydrated) return { userProfile: next }
+      const now = Date.now()
+      const nextState = { ...state, userProfile: next, settingsUpdatedAt: now }
+      queueSettingsMutation(nextState, now)
+      return { userProfile: next, settingsUpdatedAt: now }
+    }),
+
+  setTombstones: (tombstones) => set({ tombstones }),
+  setSettingsUpdatedAt: (settingsUpdatedAt) => set({ settingsUpdatedAt }),
+  setIsDataHydrated: (isDataHydrated) => set({ isDataHydrated }),
+  setSyncConfig: (value) =>
     set((state) => ({
-      userProfile: resolveUpdate(value, state.userProfile)
+      syncConfig: resolveUpdate(value, state.syncConfig)
+    })),
+  setSyncStatus: (syncStatus) => set({ syncStatus }),
+  setPendingSyncCount: (pendingSyncCount) => set({ pendingSyncCount }),
+  setLastSyncError: (lastSyncError) => set({ lastSyncError }),
+
+  applyRemoteSyncSnapshot: (snapshot) =>
+    set((state) => ({
+      subjects: snapshot.subjects,
+      selectedSubjectId:
+        snapshot.subjects.some((s) => s.id === state.selectedSubjectId)
+          ? state.selectedSubjectId
+          : snapshot.subjects[0]?.id || state.selectedSubjectId,
+      sessions: snapshot.sessions,
+      plantedTrees: snapshot.plantedTrees,
+      tasks: snapshot.tasks,
+      goals: snapshot.goals,
+      mindMaps: snapshot.mindMaps,
+      activityLogs: snapshot.activityLogs,
+      songPlayRecords: snapshot.songPlayRecords,
+      customThemes: snapshot.customThemes,
+      tombstones: snapshot.tombstones,
+      userProfile: snapshot.settings.userProfile ?? state.userProfile,
+      currentTheme: snapshot.settings.currentTheme ?? state.currentTheme,
+      timerPreferences: snapshot.settings.timerPreferences ?? state.timerPreferences,
+      ambientPreferences: snapshot.settings.ambientPreferences ?? state.ambientPreferences,
+      switchPersonaConfig:
+        snapshot.settings.switchPersonaConfig ?? state.switchPersonaConfig,
+      streakSettings: snapshot.settings.streakSettings ?? state.streakSettings,
+      dailyGoalHours: snapshot.settings.dailyGoalHours ?? state.dailyGoalHours,
+      focusMinutes: snapshot.settings.focusMinutes ?? state.focusMinutes,
+      settingsUpdatedAt: snapshot.settings.updatedAt ?? state.settingsUpdatedAt
     }))
 }))
