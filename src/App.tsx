@@ -1,37 +1,17 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import {
   SongItem,
   Subject,
   StudySession,
   PlantedTree,
-  ThemeId,
-  ThemeConfig,
-  LayoutSettings,
-  TimerPreferences,
   AmbientSoundPreferences,
-  StreakSettings,
-  SwitchPersonaConfig,
-  WorkspaceBackupPayload,
-  AppTab,
   TaskItem,
-  GoalItem,
   MindMapData,
-  SongPlayRecord,
-  UserActivityLog,
-  OnlineMusicTrack,
 } from "./types";
 import { audioEngine } from "./audioEngine";
 import {
-  DEFAULT_LAYOUT_SETTINGS,
-  DEFAULT_TIMER_PREFERENCES,
-  DEFAULT_AMBIENT_PREFERENCES,
-  DEFAULT_STREAK_SETTINGS,
-  DEFAULT_SWITCH_PERSONA_CONFIG,
-  applyTheme,
-  applyLayout,
   findThemeById,
 } from "./themes";
-import { sendStudyNotification } from "./utils/notifications";
 import { ambientEngine } from "./utils/ambientSoundscapes";
 import { Visualizer } from "./components/Visualizer";
 import { VinylDisc } from "./components/VinylDisc";
@@ -53,7 +33,15 @@ import { MindMapStudio } from "./components/MindMapStudio";
 import { LyricsPanel } from "./components/LyricsPanel";
 import { GoalManager } from "./components/GoalManager";
 import { NamidaPlayer } from "./components/NamidaPlayer";
-import { VideoPlay, type VideoPlayRequest } from "./components/VideoPlay";
+import { VideoPlay } from "./components/VideoPlay";
+import { Sidebar } from "./components/Sidebar";
+import { useUIStore } from "./store/useUIStore";
+import { useMusicStore } from "./store/useMusicStore";
+import { useStudyStore } from "./store/useStudyStore";
+import { applyRateAndPitch, useAudioEngine } from "./hooks/useAudioEngine";
+import { useTimers } from "./hooks/useTimers";
+import { useStudyPersistence } from "./hooks/useStudyPersistence";
+import { useWorkspaceBackup } from "./hooks/useWorkspaceBackup";
 
 import switchHumanSound from "./assets/switch.mp3";
 import switchHollowSound from "./assets/switch_zangetsu.mp3";
@@ -70,295 +58,83 @@ import {
   RefreshIcon,
   SearchIcon,
   MusicIcon,
-  DashboardIcon,
-  PomodoroIcon,
-  StopwatchIcon,
-  TimerIcon,
-  TreeIcon,
-  ChartPieIcon,
   PaletteIcon,
-  BookOpenIcon,
   HeartIcon,
-  SparklesIcon,
-  VideoIcon,
-  CalculatorIcon,
-  TasksIcon,
-  MindMapIcon,
   LyricsIcon,
-  TargetIcon,
-  DownloadIcon,
 } from "./components/Icons";
-import { playStudyChime } from "./utils/chimes";
 import { getTrackVisualTheme, formatTime } from "./utils/artUtils";
 import "./assets/main.css";
 
-// Default Starter Subjects
-const DEFAULT_SUBJECTS: Subject[] = [
-  {
-    id: "math",
-    name: "Mathematics",
-    color: "#c6ff00",
-    createdAt: 1700000000000,
-  },
-  {
-    id: "cs",
-    name: "Computer Science",
-    color: "#38bdf8",
-    createdAt: 1700000010000,
-  },
-  {
-    id: "lit",
-    name: "Literature & Writing",
-    color: "#ff782d",
-    createdAt: 1700000020000,
-  },
-  { id: "lang", name: "Languages", color: "#10b981", createdAt: 1700000030000 },
-  {
-    id: "science",
-    name: "Natural Sciences",
-    color: "#f43f5e",
-    createdAt: 1700000040000,
-  },
-];
-
-// Zero hardcoded sessions or trees - everything starts strictly at zero
-const DEFAULT_SESSIONS: StudySession[] = [];
-const DEFAULT_TREES: PlantedTree[] = [];
-
 export default function App() {
-  // Navigation Tab
-  const [activeTab, setActiveTab] = useState<AppTab>(() => {
-    try {
-      const saved = localStorage.getItem("study_active_tab") as AppTab;
-      if (
-        [
-          "dashboard",
-          "pomodoro",
-          "stopwatch",
-          "timer",
-          "forest",
-          "tasks",
-          "goals",
-          "mindmaps",
-          "analytics",
-          "music",
-          "namida",
-          "videoplay",
-          "remix",
-          "cinematic",
-          "calculator",
-        ].includes(saved)
-      ) {
-        return saved;
-      }
-    } catch {
-      // Ignore
-    }
-    return "dashboard";
-  });
+  // Navigation and transient UI state (Phase 1 of the store refactor)
+  const activeTab = useUIStore((state) => state.activeTab);
+  const setActiveTab = useUIStore((state) => state.setActiveTab);
+  const videoPlayRequest = useUIStore((state) => state.videoPlayRequest);
+  const openVideoPlay = useUIStore((state) => state.openVideoPlay);
 
-  const [videoPlayRequest, setVideoPlayRequest] =
-    useState<VideoPlayRequest | null>(null);
-  const videoPlayKeyRef = useRef(0);
-
-  const openVideoPlay = (track: OnlineMusicTrack) => {
-    videoPlayKeyRef.current += 1;
-    setVideoPlayRequest({ key: videoPlayKeyRef.current, track });
-    setActiveTab("videoplay");
-  };
-
-  const [customThemes, setCustomThemes] = useState<ThemeConfig[]>(() => {
-    try {
-      const saved = localStorage.getItem("switch_custom_themes");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // Ignore
-    }
-    return [];
-  });
-
-  const [layoutSettings, setLayoutSettings] = useState<LayoutSettings>(() => {
-    try {
-      const saved = localStorage.getItem("switch_layout_settings");
-      if (saved) {
-        return { ...DEFAULT_LAYOUT_SETTINGS, ...JSON.parse(saved) };
-      }
-    } catch {
-      // Ignore
-    }
-    return DEFAULT_LAYOUT_SETTINGS;
-  });
-
-  // Theme Configuration (Built-in or Custom)
-  const [currentTheme, setCurrentTheme] = useState<ThemeId>(() => {
-    try {
-      const saved = localStorage.getItem("study_theme") as ThemeId;
-      if (saved) return saved;
-    } catch {
-      // Ignore
-    }
-    return "obsidian";
-  });
-
-  const [focusMinutes, setFocusMinutes] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem("study_focus_minutes");
-      return saved ? parseInt(saved, 10) : 25;
-    } catch {
-      return 25;
-    }
-  });
-
-  const [dailyGoalHours, setDailyGoalHours] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem("study_daily_goal");
-      return saved ? parseFloat(saved) : 3;
-    } catch {
-      return 3;
-    }
-  });
-
-  // Subjects Management
-  const [subjects, setSubjects] = useState<Subject[]>(() => {
-    try {
-      const saved = localStorage.getItem("study_subjects");
-      return saved ? JSON.parse(saved) : DEFAULT_SUBJECTS;
-    } catch {
-      return DEFAULT_SUBJECTS;
-    }
-  });
-
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem("study_selected_subject_id");
-      if (saved && subjects.some((s) => s.id === saved)) return saved;
-    } catch {
-      // Ignore
-    }
-    return subjects[0]?.id || "math";
-  });
-
-  // Sessions and Forest Tracking (Purge mock data, strictly starts at zero)
-  const [sessions, setSessions] = useState<StudySession[]>(() => {
-    try {
-      const saved = localStorage.getItem("study_sessions");
-      if (saved) {
-        const parsed: StudySession[] = JSON.parse(saved);
-        return parsed.filter((s) => !s.id.startsWith("init-"));
-      }
-    } catch {
-      // Ignore
-    }
-    return DEFAULT_SESSIONS;
-  });
-
-  const [plantedTrees, setPlantedTrees] = useState<PlantedTree[]>(() => {
-    try {
-      const saved = localStorage.getItem("study_trees");
-      if (saved) {
-        const parsed: PlantedTree[] = JSON.parse(saved);
-        return parsed.filter((t) => !t.id.startsWith("tree-init-"));
-      }
-    } catch {
-      // Ignore
-    }
-    return DEFAULT_TREES;
-  });
-
-  // Real User Tasks (Strictly starts empty - zero fake data)
-  const [tasks, setTasks] = useState<TaskItem[]>(() => {
-    try {
-      const saved = localStorage.getItem("study_tasks");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  // Real User Goals (Unified with study_data.json + localStorage migration)
-  const [goals, setGoals] = useState<GoalItem[]>(() => {
-    try {
-      const saved = localStorage.getItem("study_goals_data");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  // Timer Preferences (break durations, auto-start, OS notifications, strict focus)
-  const [timerPreferences, setTimerPreferences] = useState<TimerPreferences>(() => {
-    try {
-      const saved = localStorage.getItem("switch_timer_preferences");
-      if (saved) {
-        return { ...DEFAULT_TIMER_PREFERENCES, ...JSON.parse(saved) };
-      }
-    } catch {
-      // Ignore
-    }
-    return DEFAULT_TIMER_PREFERENCES;
-  });
-
-  // Ambient Soundscape Mixer Preferences (offline Web Audio generator)
-  const [ambientPreferences, setAmbientPreferences] =
-    useState<AmbientSoundPreferences>(() => {
-      try {
-        const saved = localStorage.getItem("switch_ambient_preferences");
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          return {
-            ...DEFAULT_AMBIENT_PREFERENCES,
-            ...parsed,
-            channels: {
-              ...DEFAULT_AMBIENT_PREFERENCES.channels,
-              ...(parsed.channels || {}),
-            },
-          };
-        }
-      } catch {
-        // Ignore
-      }
-      return DEFAULT_AMBIENT_PREFERENCES;
-    });
-
-  // Dual Persona (Human vs. Hollow) Rule Configuration
-  const [switchPersonaConfig, setSwitchPersonaConfig] =
-    useState<SwitchPersonaConfig>(() => {
-      try {
-        const saved = localStorage.getItem("switch_persona_config");
-        if (saved) {
-          return { ...DEFAULT_SWITCH_PERSONA_CONFIG, ...JSON.parse(saved) };
-        }
-      } catch {
-        // Ignore
-      }
-      return DEFAULT_SWITCH_PERSONA_CONFIG;
-    });
-
-  // Streak Protection Settings (rest days + weekly focus target)
-  const [streakSettings, setStreakSettings] = useState<StreakSettings>(() => {
-    try {
-      const saved = localStorage.getItem("switch_streak_settings");
-      if (saved) {
-        return { ...DEFAULT_STREAK_SETTINGS, ...JSON.parse(saved) };
-      }
-    } catch {
-      // Ignore
-    }
-    return DEFAULT_STREAK_SETTINGS;
-  });
-
-  // Active Focus Binding (Tasks & Goals synergy)
-  const [activeTaskId, setActiveTaskId] = useState<string>("");
-  const [activeGoalId, setActiveGoalId] = useState<string>("");
-  const [lastCompletedPrompt, setLastCompletedPrompt] = useState<{
-    durationMinutes: number;
-    taskId?: string;
-    taskTitle?: string;
-    goalId?: string;
-  } | null>(null);
+  // Study data (Phase 3 of the store refactor)
+  const customThemes = useStudyStore((state) => state.customThemes);
+  const setCustomThemes = useStudyStore((state) => state.setCustomThemes);
+  const layoutSettings = useStudyStore((state) => state.layoutSettings);
+  const setLayoutSettings = useStudyStore((state) => state.setLayoutSettings);
+  const currentTheme = useStudyStore((state) => state.currentTheme);
+  const setCurrentTheme = useStudyStore((state) => state.setCurrentTheme);
+  const focusMinutes = useStudyStore((state) => state.focusMinutes);
+  const setFocusMinutes = useStudyStore((state) => state.setFocusMinutes);
+  const dailyGoalHours = useStudyStore((state) => state.dailyGoalHours);
+  const setDailyGoalHours = useStudyStore((state) => state.setDailyGoalHours);
+  const subjects = useStudyStore((state) => state.subjects);
+  const setSubjects = useStudyStore((state) => state.setSubjects);
+  const selectedSubjectId = useStudyStore((state) => state.selectedSubjectId);
+  const setSelectedSubjectId = useStudyStore(
+    (state) => state.setSelectedSubjectId,
+  );
+  const sessions = useStudyStore((state) => state.sessions);
+  const setSessions = useStudyStore((state) => state.setSessions);
+  const plantedTrees = useStudyStore((state) => state.plantedTrees);
+  const setPlantedTrees = useStudyStore((state) => state.setPlantedTrees);
+  const tasks = useStudyStore((state) => state.tasks);
+  const setTasks = useStudyStore((state) => state.setTasks);
+  const goals = useStudyStore((state) => state.goals);
+  const setGoals = useStudyStore((state) => state.setGoals);
+  const timerPreferences = useStudyStore((state) => state.timerPreferences);
+  const setTimerPreferences = useStudyStore(
+    (state) => state.setTimerPreferences,
+  );
+  const ambientPreferences = useStudyStore(
+    (state) => state.ambientPreferences,
+  );
+  const setAmbientPreferences = useStudyStore(
+    (state) => state.setAmbientPreferences,
+  );
+  const switchPersonaConfig = useStudyStore(
+    (state) => state.switchPersonaConfig,
+  );
+  const setSwitchPersonaConfig = useStudyStore(
+    (state) => state.setSwitchPersonaConfig,
+  );
+  const streakSettings = useStudyStore((state) => state.streakSettings);
+  const setStreakSettings = useStudyStore(
+    (state) => state.setStreakSettings,
+  );
+  const activeTaskId = useStudyStore((state) => state.activeTaskId);
+  const setActiveTaskId = useStudyStore((state) => state.setActiveTaskId);
+  const activeGoalId = useStudyStore((state) => state.activeGoalId);
+  const setActiveGoalId = useStudyStore((state) => state.setActiveGoalId);
+  const lastCompletedPrompt = useStudyStore(
+    (state) => state.lastCompletedPrompt,
+  );
+  const setLastCompletedPrompt = useStudyStore(
+    (state) => state.setLastCompletedPrompt,
+  );
+  const mindMaps = useStudyStore((state) => state.mindMaps);
+  const setMindMaps = useStudyStore((state) => state.setMindMaps);
+  const songPlayRecords = useStudyStore((state) => state.songPlayRecords);
+  const setSongPlayRecords = useStudyStore(
+    (state) => state.setSongPlayRecords,
+  );
+  const activityLogs = useStudyStore((state) => state.activityLogs);
+  const setActivityLogs = useStudyStore((state) => state.setActivityLogs);
 
   const handleChangeAmbientPreferences = (next: AmbientSoundPreferences) => {
     setAmbientPreferences(next);
@@ -371,595 +147,83 @@ export default function App() {
     };
   }, []);
 
-  // Real User Mind Maps (Strictly starts empty - zero fake data)
-  const [mindMaps, setMindMaps] = useState<MindMapData[]>(() => {
-    try {
-      const saved = localStorage.getItem("study_mindmaps");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  // Song Playback Tracking for Analytics & Dashboard (Strictly calculated from real user actions)
-  const [songPlayRecords, setSongPlayRecords] = useState<SongPlayRecord[]>(
-    () => {
-      try {
-        const saved = localStorage.getItem("study_song_play_records");
-        return saved ? JSON.parse(saved) : [];
-      } catch {
-        return [];
-      }
-    },
-  );
-
-  // Real User Activity Stream (Zero fake data)
-  const [activityLogs, setActivityLogs] = useState<UserActivityLog[]>(() => {
-    try {
-      const saved = localStorage.getItem("study_activity_logs");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
   // Lyrics Panel Visibility (User can show or hide at any time)
-  const [isLyricsOpen, setIsLyricsOpen] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("music_lyrics_open") === "true";
-    } catch {
-      return false;
-    }
-  });
-
-  const lastTimeTickRef = useRef<number>(0);
+  const isLyricsOpen = useUIStore((state) => state.isLyricsOpen);
+  const setIsLyricsOpen = useUIStore((state) => state.setIsLyricsOpen);
 
   // User Profile (Stored safely in userData outside app code)
-  const [userProfile, setUserProfile] = useState<{
-    humanName: string;
-    hollowName: string;
-  } | null>(null);
-  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(false);
-
-  // The Switch: Dual Persona State (Human Focus vs Hollow Unleashed Mode)
-  const [isHollowMode, setIsHollowMode] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("study_hollow_mode") === "true";
-    } catch {
-      return false;
-    }
-  });
-  const [isSwitchFlashing, setIsSwitchFlashing] = useState<boolean>(false);
-
-  // Modals state
-  const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
-  const [isSubjectModalOpen, setIsSubjectModalOpen] = useState(false);
-  const [isSoundSettingsOpen, setIsSoundSettingsOpen] = useState(false);
-
-  // Music Player State (persisted folder; resolved dynamically on first run)
-  const [songs, setSongs] = useState<SongItem[]>([]);
-  const [currentFolder, setCurrentFolder] = useState<string>(() => {
-    try {
-      return localStorage.getItem("study_music_folder") || "";
-    } catch {
-      return "";
-    }
-  });
-  const [isLoadingSongs, setIsLoadingSongs] = useState<boolean>(true);
-  const [appNotice, setAppNotice] = useState<{
-    text: string;
-    tone: "info" | "success" | "warn";
-  } | null>(null);
-  const noticeTimerRef = useRef<number | null>(null);
-
-  const showNotice = (
-    text: string,
-    tone: "info" | "success" | "warn" = "info",
-  ) => {
-    setAppNotice({ text, tone });
-    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = window.setTimeout(() => {
-      setAppNotice(null);
-    }, 4500);
-  };
-  const [musicSearchQuery, setMusicSearchQuery] = useState<string>("");
-  const [musicFormatFilter, setMusicFormatFilter] = useState<
-    "all" | "MP3" | "M4A" | "favorites"
-  >("all");
-  const [musicSortBy, setMusicSortBy] = useState<"title" | "artist" | "size">(
-    "title",
+  const userProfile = useStudyStore((state) => state.userProfile);
+  const setUserProfile = useStudyStore((state) => state.setUserProfile);
+  const isOnboardingOpen = useUIStore((state) => state.isOnboardingOpen);
+  const setIsOnboardingOpen = useUIStore(
+    (state) => state.setIsOnboardingOpen,
   );
 
-  const [favorites, setFavorites] = useState<Set<string>>(() => {
-    try {
-      const saved = localStorage.getItem("study_music_favorites");
-      return saved ? new Set(JSON.parse(saved)) : new Set();
-    } catch {
-      return new Set();
-    }
-  });
+  // The Switch: Dual Persona State (Human Focus vs Hollow Unleashed Mode)
+  const isHollowMode = useUIStore((state) => state.isHollowMode);
+  const setIsHollowMode = useUIStore((state) => state.setIsHollowMode);
+  const isSwitchFlashing = useUIStore((state) => state.isSwitchFlashing);
+  const setIsSwitchFlashing = useUIStore(
+    (state) => state.setIsSwitchFlashing,
+  );
 
-  // Audio Playback State
-  const [currentSongIndex, setCurrentSongIndex] = useState<number>(-1);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [currentTime, setCurrentTime] = useState<number>(0);
-  const [duration, setDuration] = useState<number>(0);
-  const [volume, setVolume] = useState<number>(0.85);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [loopMode, setLoopMode] = useState<"none" | "all" | "one">("all");
-  const [isShuffle, setIsShuffle] = useState<boolean>(false);
-  const [playbackRate, setPlaybackRate] = useState<number>(1.0);
-  const [preservesPitch, setPreservesPitch] = useState<boolean>(true);
-  const [visualizerMode, setVisualizerMode] = useState<"bars" | "wave">("bars");
-  const [audioSettingsRev, setAudioSettingsRev] = useState<number>(0);
-  const [audioError, setAudioError] = useState<string | null>(null);
+  // Modals state
+  const isThemeModalOpen = useUIStore((state) => state.isThemeModalOpen);
+  const setIsThemeModalOpen = useUIStore(
+    (state) => state.setIsThemeModalOpen,
+  );
+  const isSubjectModalOpen = useUIStore((state) => state.isSubjectModalOpen);
+  const setIsSubjectModalOpen = useUIStore(
+    (state) => state.setIsSubjectModalOpen,
+  );
+  const isSoundSettingsOpen = useUIStore(
+    (state) => state.isSoundSettingsOpen,
+  );
+  const setIsSoundSettingsOpen = useUIStore(
+    (state) => state.setIsSoundSettingsOpen,
+  );
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const lastNonZeroVolumeRef = useRef<number>(0.85);
+  // Music library and playback state (Phase 2 of the store refactor)
+  const songs = useMusicStore((state) => state.songs);
+  const currentFolder = useMusicStore((state) => state.currentFolder);
+  const isLoadingSongs = useMusicStore((state) => state.isLoadingSongs);
+  const appNotice = useUIStore((state) => state.appNotice);
+  const setAppNotice = useUIStore((state) => state.setAppNotice);
+  const showNotice = useUIStore((state) => state.showNotice);
+  const musicSearchQuery = useMusicStore((state) => state.musicSearchQuery);
+  const setMusicSearchQuery = useMusicStore(
+    (state) => state.setMusicSearchQuery,
+  );
+  const musicFormatFilter = useMusicStore((state) => state.musicFormatFilter);
+  const setMusicFormatFilter = useMusicStore(
+    (state) => state.setMusicFormatFilter,
+  );
+  const musicSortBy = useMusicStore((state) => state.musicSortBy);
+  const setMusicSortBy = useMusicStore((state) => state.setMusicSortBy);
+  const favorites = useMusicStore((state) => state.favorites);
+  const toggleFavoriteId = useMusicStore((state) => state.toggleFavorite);
 
-  // Keep audio volume & mute synced with both HTMLAudioElement (fallback) and WebAudio masterGain (primary in WebKitGTK)
-  useEffect(() => {
-    const targetGain = isMuted ? 0 : volume;
-    audioEngine.setMasterVolume(targetGain);
-    if (audioRef.current) {
-      audioRef.current.muted = isMuted;
-      audioRef.current.volume = audioEngine.hasActiveGraph() ? 1 : targetGain;
-    }
-  }, [volume, isMuted]);
+  const isPlaying = useMusicStore((state) => state.isPlaying);
+  const currentTime = useMusicStore((state) => state.currentTime);
+  const duration = useMusicStore((state) => state.duration);
+  const volume = useMusicStore((state) => state.volume);
+  const isMuted = useMusicStore((state) => state.isMuted);
+  const loopMode = useMusicStore((state) => state.loopMode);
+  const isShuffle = useMusicStore((state) => state.isShuffle);
+  const setIsShuffle = useMusicStore((state) => state.setIsShuffle);
+  const playbackRate = useMusicStore((state) => state.playbackRate);
+  const setPlaybackRate = useMusicStore((state) => state.setPlaybackRate);
+  const preservesPitch = useMusicStore((state) => state.preservesPitch);
+  const setPreservesPitch = useMusicStore((state) => state.setPreservesPitch);
+  const visualizerMode = useMusicStore((state) => state.visualizerMode);
+  const setVisualizerMode = useMusicStore((state) => state.setVisualizerMode);
+  const bumpAudioSettingsRev = useMusicStore(
+    (state) => state.bumpAudioSettingsRev,
+  );
+  const audioError = useMusicStore((state) => state.audioError);
+  const setAudioError = useMusicStore((state) => state.setAudioError);
 
-  // Apply Theme & Custom Themes on change
-  useEffect(() => {
-    applyTheme(currentTheme, customThemes);
-    try {
-      localStorage.setItem("study_theme", currentTheme);
-      localStorage.setItem("switch_custom_themes", JSON.stringify(customThemes));
-    } catch {
-      // Ignore
-    }
-  }, [currentTheme, customThemes]);
-
-  // Apply Workspace Layout on change
-  useEffect(() => {
-    applyLayout(layoutSettings);
-    try {
-      localStorage.setItem(
-        "switch_layout_settings",
-        JSON.stringify(layoutSettings),
-      );
-    } catch {
-      // Ignore
-    }
-  }, [layoutSettings]);
-
-  // Save Tab
-  useEffect(() => {
-    try {
-      localStorage.setItem("study_active_tab", activeTab);
-    } catch {
-      // Ignore
-    }
-  }, [activeTab]);
-
-  // Save Subjects
-  useEffect(() => {
-    try {
-      localStorage.setItem("study_subjects", JSON.stringify(subjects));
-    } catch {
-      // Ignore
-    }
-  }, [subjects]);
-
-  // Save Selected Subject
-  useEffect(() => {
-    try {
-      localStorage.setItem("study_selected_subject_id", selectedSubjectId);
-    } catch {
-      // Ignore
-    }
-  }, [selectedSubjectId]);
-
-  // Save Sessions
-  useEffect(() => {
-    try {
-      localStorage.setItem("study_sessions", JSON.stringify(sessions));
-    } catch {
-      // Ignore
-    }
-  }, [sessions]);
-
-  // Save Planted Trees
-  useEffect(() => {
-    try {
-      localStorage.setItem("study_trees", JSON.stringify(plantedTrees));
-    } catch {
-      // Ignore
-    }
-  }, [plantedTrees]);
-
-  // Save Music Favorites
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        "study_music_favorites",
-        JSON.stringify(Array.from(favorites)),
-      );
-    } catch {
-      // Ignore
-    }
-  }, [favorites]);
-
-  // Save Focus sprint minutes
-  useEffect(() => {
-    try {
-      localStorage.setItem("study_focus_minutes", String(focusMinutes));
-    } catch {
-      // Ignore
-    }
-  }, [focusMinutes]);
-
-  // Save Daily Goal
-  useEffect(() => {
-    try {
-      localStorage.setItem("study_daily_goal", String(dailyGoalHours));
-    } catch {
-      // Ignore
-    }
-  }, [dailyGoalHours]);
-
-  // Load All Study Data, Volume, Loop settings & User Profile from user's personal file outside app
-  const isDataLoadedRef = useRef(false);
-
-  useEffect(() => {
-    const loadAllUserData = async () => {
-      let resolvedFolder = "";
-      try {
-        resolvedFolder = localStorage.getItem("study_music_folder") || "";
-      } catch {
-        resolvedFolder = "";
-      }
-
-      try {
-        if (window.api && window.api.getStudyData) {
-          const studyData = await window.api.getStudyData();
-          if (studyData) {
-            // Restore volume if previously saved, else keep current
-            if (
-              typeof studyData.volume === "number" &&
-              !isNaN(studyData.volume)
-            ) {
-              setVolume(studyData.volume);
-              if (studyData.volume > 0)
-                lastNonZeroVolumeRef.current = studyData.volume;
-              audioEngine.setMasterVolume(studyData.volume);
-              if (audioRef.current) {
-                audioRef.current.volume = audioEngine.hasActiveGraph()
-                  ? 1
-                  : studyData.volume;
-              }
-            }
-
-            // Loop mode defaults to 'all' on opening app (per requirement)
-            setLoopMode("all");
-
-            // Restore persisted music folder
-            if (
-              typeof studyData.currentFolder === "string" &&
-              studyData.currentFolder.trim()
-            ) {
-              resolvedFolder = studyData.currentFolder.trim();
-            }
-
-            // Restore custom themes, layout settings & timer preferences
-            if (Array.isArray(studyData.customThemes)) {
-              setCustomThemes(studyData.customThemes);
-            }
-            if (
-              studyData.layoutSettings &&
-              typeof studyData.layoutSettings === "object"
-            ) {
-              setLayoutSettings({
-                ...DEFAULT_LAYOUT_SETTINGS,
-                ...studyData.layoutSettings,
-              });
-            }
-            if (
-              studyData.timerPreferences &&
-              typeof studyData.timerPreferences === "object"
-            ) {
-              setTimerPreferences({
-                ...DEFAULT_TIMER_PREFERENCES,
-                ...studyData.timerPreferences,
-              });
-            }
-            if (
-              studyData.ambientPreferences &&
-              typeof studyData.ambientPreferences === "object"
-            ) {
-              setAmbientPreferences({
-                ...DEFAULT_AMBIENT_PREFERENCES,
-                ...studyData.ambientPreferences,
-                channels: {
-                  ...DEFAULT_AMBIENT_PREFERENCES.channels,
-                  ...(studyData.ambientPreferences.channels || {}),
-                },
-              });
-            }
-            if (
-              studyData.switchPersonaConfig &&
-              typeof studyData.switchPersonaConfig === "object"
-            ) {
-              setSwitchPersonaConfig({
-                ...DEFAULT_SWITCH_PERSONA_CONFIG,
-                ...studyData.switchPersonaConfig,
-              });
-            }
-            if (
-              studyData.streakSettings &&
-              typeof studyData.streakSettings === "object"
-            ) {
-              setStreakSettings({
-                ...DEFAULT_STREAK_SETTINGS,
-                ...studyData.streakSettings,
-              });
-            }
-
-            // Restore subjects
-            if (
-              Array.isArray(studyData.subjects) &&
-              studyData.subjects.length > 0
-            ) {
-              setSubjects(studyData.subjects);
-            }
-
-            // Restore study sessions
-            if (Array.isArray(studyData.sessions)) {
-              setSessions(studyData.sessions);
-            }
-
-            // Restore planted trees
-            if (Array.isArray(studyData.plantedTrees)) {
-              setPlantedTrees(studyData.plantedTrees);
-            }
-
-            // Restore tasks
-            if (Array.isArray(studyData.tasks)) {
-              setTasks(studyData.tasks);
-            }
-
-            // Restore goals (preserving legacy localStorage goals if studyData predates goals)
-            if (Array.isArray(studyData.goals)) {
-              if (studyData.goals.length > 0) {
-                setGoals(studyData.goals);
-              } else {
-                try {
-                  const legacyGoals = localStorage.getItem("study_goals_data");
-                  if (legacyGoals) {
-                    const parsedLegacy = JSON.parse(legacyGoals);
-                    if (Array.isArray(parsedLegacy) && parsedLegacy.length > 0) {
-                      setGoals(parsedLegacy);
-                    } else {
-                      setGoals([]);
-                    }
-                  }
-                } catch {
-                  setGoals([]);
-                }
-              }
-            }
-
-            // Restore mind maps
-            if (Array.isArray(studyData.mindMaps)) {
-              setMindMaps(studyData.mindMaps);
-            }
-
-            // Restore song play records
-            if (Array.isArray(studyData.songPlayRecords)) {
-              setSongPlayRecords(studyData.songPlayRecords);
-            }
-
-            // Restore activity logs
-            if (Array.isArray(studyData.activityLogs)) {
-              setActivityLogs(studyData.activityLogs);
-            }
-
-            // Restore theme (supports built-in and saved custom themes)
-            if (studyData.currentTheme) {
-              const restoredCustom: ThemeConfig[] = Array.isArray(
-                studyData.customThemes,
-              )
-                ? studyData.customThemes
-                : customThemes;
-              const matched = findThemeById(
-                studyData.currentTheme as ThemeId,
-                restoredCustom,
-              );
-              setCurrentTheme(matched.id);
-            }
-
-            // Restore focus duration & goal
-            if (typeof studyData.focusMinutes === "number") {
-              setFocusMinutes(studyData.focusMinutes);
-            }
-            if (typeof studyData.dailyGoalHours === "number") {
-              setDailyGoalHours(studyData.dailyGoalHours);
-            }
-
-            // Restore saved equalizer & audio settings
-            if (studyData.audioSettings) {
-              audioEngine.applySnapshot(studyData.audioSettings);
-              if (typeof studyData.audioSettings.playbackRate === "number") {
-                setPlaybackRate(studyData.audioSettings.playbackRate);
-              }
-              if (typeof studyData.audioSettings.preservesPitch === "boolean") {
-                setPreservesPitch(studyData.audioSettings.preservesPitch);
-              }
-            }
-
-            // Restore user profile
-            if (
-              studyData.userProfile &&
-              studyData.userProfile.humanName &&
-              studyData.userProfile.hollowName
-            ) {
-              setUserProfile(studyData.userProfile);
-            } else if (window.api.getUserProfile) {
-              const p = await window.api.getUserProfile();
-              if (p && p.humanName && p.hollowName) {
-                setUserProfile(p);
-              } else {
-                setIsOnboardingOpen(true);
-              }
-            } else {
-              setIsOnboardingOpen(true);
-            }
-          } else {
-            // No study data file exists yet; check legacy profile
-            setLoopMode("all");
-            if (window.api && window.api.getUserProfile) {
-              const profile = await window.api.getUserProfile();
-              if (profile && profile.humanName && profile.hollowName) {
-                setUserProfile(profile);
-              } else {
-                setIsOnboardingOpen(true);
-              }
-            } else {
-              setIsOnboardingOpen(true);
-            }
-          }
-        }
-
-        if (!resolvedFolder && window.api?.getDefaultFolder) {
-          resolvedFolder = await window.api.getDefaultFolder();
-        }
-      } catch (err) {
-        console.error("Failed to load study data:", err);
-      } finally {
-        if (resolvedFolder) {
-          setCurrentFolder(resolvedFolder);
-          try {
-            localStorage.setItem("study_music_folder", resolvedFolder);
-          } catch {
-            // Ignore
-          }
-        } else {
-          setIsLoadingSongs(false);
-        }
-        isDataLoadedRef.current = true;
-      }
-    };
-
-    loadAllUserData();
-  }, []);
-
-  // Auto-persist study data, subjects, sessions, trees, tasks, goals, mind maps, song plays outside the app
-  useEffect(() => {
-    if (!isDataLoadedRef.current) return;
-
-    const persistTimeout = setTimeout(() => {
-      try {
-        localStorage.setItem("study_tasks", JSON.stringify(tasks));
-        localStorage.setItem("study_goals_data", JSON.stringify(goals));
-        localStorage.setItem("study_mindmaps", JSON.stringify(mindMaps));
-        localStorage.setItem(
-          "study_song_play_records",
-          JSON.stringify(songPlayRecords),
-        );
-        localStorage.setItem(
-          "study_activity_logs",
-          JSON.stringify(activityLogs),
-        );
-        localStorage.setItem("music_lyrics_open", String(isLyricsOpen));
-        localStorage.setItem(
-          "switch_timer_preferences",
-          JSON.stringify(timerPreferences),
-        );
-        localStorage.setItem(
-          "switch_ambient_preferences",
-          JSON.stringify(ambientPreferences),
-        );
-        localStorage.setItem(
-          "switch_persona_config",
-          JSON.stringify(switchPersonaConfig),
-        );
-        localStorage.setItem(
-          "switch_streak_settings",
-          JSON.stringify(streakSettings),
-        );
-        if (currentFolder) {
-          localStorage.setItem("study_music_folder", currentFolder);
-        }
-      } catch {
-        // Ignore
-      }
-
-      if (window.api && window.api.saveStudyData) {
-        const payload = {
-          volume,
-          loopMode,
-          currentFolder,
-          subjects,
-          sessions,
-          plantedTrees,
-          tasks,
-          goals,
-          mindMaps,
-          songPlayRecords,
-          activityLogs,
-          userProfile,
-          currentTheme,
-          customThemes,
-          layoutSettings,
-          timerPreferences,
-          ambientPreferences,
-          switchPersonaConfig,
-          streakSettings,
-          dailyGoalHours,
-          focusMinutes,
-          audioSettings: {
-            bands: audioEngine.currentBands,
-            preset: audioEngine.currentPreset,
-            bassBoostDb: audioEngine.bassBoostDb,
-            pan: audioEngine.pan,
-            spatialEnabled: audioEngine.spatialEnabled,
-            spatialIntensity: audioEngine.spatialIntensity,
-            playbackRate,
-            preservesPitch,
-          },
-        };
-        window.api
-          .saveStudyData(payload)
-          .catch((err) => console.error("Failed to save study data:", err));
-      }
-    }, 300);
-
-    return () => clearTimeout(persistTimeout);
-  }, [
-    volume,
-    loopMode,
-    currentFolder,
-    subjects,
-    sessions,
-    plantedTrees,
-    tasks,
-    goals,
-    mindMaps,
-    songPlayRecords,
-    activityLogs,
-    isLyricsOpen,
-    userProfile,
-    currentTheme,
-    customThemes,
-    layoutSettings,
-    timerPreferences,
-    ambientPreferences,
-    switchPersonaConfig,
-    streakSettings,
-    dailyGoalHours,
-    focusMinutes,
-    playbackRate,
-    preservesPitch,
-    audioSettingsRev,
-  ]);
+  useStudyPersistence();
 
   const handleOnboardingComplete = async (
     humanName: string,
@@ -1055,7 +319,7 @@ export default function App() {
       }
       if (switchPersonaConfig.hollowEqPreset) {
         audioEngine.setPreset(switchPersonaConfig.hollowEqPreset);
-        setAudioSettingsRev((r) => r + 1);
+        bumpAudioSettingsRev();
       }
       if (switchPersonaConfig.hollowOpenCinema) {
         setActiveTab("cinematic");
@@ -1080,7 +344,7 @@ export default function App() {
             } else if (Array.isArray(snap.bands)) {
               audioEngine.applySnapshot({ bands: snap.bands, preset: "custom" });
             }
-            setAudioSettingsRev((r) => r + 1);
+            bumpAudioSettingsRev();
           }
           localStorage.removeItem("switch_pre_hollow_snapshot");
         }
@@ -1117,66 +381,6 @@ export default function App() {
   const totalStudyMinutes = useMemo(() => {
     return sessions.reduce((acc, s) => acc + s.durationMinutes, 0);
   }, [sessions]);
-
-  // Load songs from active directory
-  const loadSongs = async (folder?: string, keepSongId?: string) => {
-    setIsLoadingSongs(true);
-    try {
-      const target = folder || currentFolder;
-      if (window.api && window.api.getSongs) {
-        const list = await window.api.getSongs(target);
-        setSongs(list || []);
-        const targetId = keepSongId || songs[currentSongIndex]?.id;
-        if (targetId && list) {
-          const newIdx = list.findIndex((s) => s.id === targetId);
-          if (newIdx !== -1) setCurrentSongIndex(newIdx);
-        }
-      } else {
-        setSongs([]);
-      }
-    } catch (e) {
-      console.error("Failed to load songs:", e);
-      setSongs([]);
-    } finally {
-      setIsLoadingSongs(false);
-    }
-  };
-
-  useEffect(() => {
-    if (currentFolder && currentFolder.trim()) {
-      void loadSongs(currentFolder);
-    }
-  }, [currentFolder]);
-
-  // Current active song object
-  const currentSong =
-    currentSongIndex >= 0 && currentSongIndex < songs.length
-      ? songs[currentSongIndex]
-      : null;
-
-  const applyRateAndPitch = (
-    el: HTMLAudioElement,
-    rate: number,
-    preserve: boolean,
-  ) => {
-    el.playbackRate = rate;
-    // @ts-ignore preservesPitch browser properties
-    el.preservesPitch = preserve;
-    // @ts-ignore webkit prefix fallback
-    if ("webkitPreservesPitch" in el) el.webkitPreservesPitch = preserve;
-  };
-
-  // Ensure Audio Engine initialization and sync master volume
-  const ensureAudioEngineInit = async () => {
-    if (audioRef.current) {
-      audioEngine.init(audioRef.current);
-      await audioEngine.resume();
-      const targetVol = isMuted ? 0 : volume;
-      audioEngine.setMasterVolume(targetVol);
-      audioRef.current.muted = isMuted;
-      audioRef.current.volume = audioEngine.hasActiveGraph() ? 1 : targetVol;
-    }
-  };
 
   const recordSongPlay = (song: SongItem) => {
     setSongPlayRecords((prev) => {
@@ -1219,230 +423,50 @@ export default function App() {
     ]);
   };
 
-  const startAudioElementPlayback = async (song: SongItem) => {
-    setAudioError(null);
-    await ensureAudioEngineInit();
-    const el = audioRef.current;
-    if (!el) return;
-
-    let playUrl = song.url;
-    if (
-      playUrl.startsWith("media://") &&
-      song.path &&
-      window.api?.resolveMediaUrl
-    ) {
-      playUrl = await window.api.resolveMediaUrl(song.path);
-    } else if (
-      (playUrl.startsWith("https://") || playUrl.startsWith("http://")) &&
-      !playUrl.startsWith("http://127.0.0.1") &&
-      window.api?.proxyMediaUrl
-    ) {
-      playUrl = await window.api.proxyMediaUrl(playUrl);
-    }
-
-    if (el.src !== playUrl) {
-      el.src = playUrl;
-    }
-    const targetVol = isMuted ? 0 : volume;
-    audioEngine.setMasterVolume(targetVol);
-    el.muted = isMuted;
-    el.volume = audioEngine.hasActiveGraph() ? 1 : targetVol;
-    applyRateAndPitch(el, playbackRate, preservesPitch);
-
-    try {
-      await el.play();
-      setIsPlaying(true);
-    } catch (err: any) {
-      console.warn("Playback error:", err);
-      setIsPlaying(false);
-      setAudioError(
-        `Could not play "${song.title}": ${err?.message || "Unsupported format"}`,
+  const handleListeningTick = (song: SongItem, seconds: number) => {
+    setSongPlayRecords((prev) => {
+      const idx = prev.findIndex(
+        (r) =>
+          r.songId === song.id ||
+          (r.title.toLowerCase() === song.title.toLowerCase() &&
+            r.artist.toLowerCase() === song.artist.toLowerCase()),
       );
-    }
-  };
-
-  // Play Song by index
-  const playSongAtIndex = async (index: number) => {
-    if (index < 0 || index >= songs.length) return;
-    const song = songs[index];
-    setCurrentSongIndex(index);
-    recordSongPlay(song);
-    await startAudioElementPlayback(song);
-  };
-
-  // Play a SongItem directly (e.g., from Namida local or online stream)
-  const playDirectSongItem = async (song: SongItem) => {
-    const existingIdx = songs.findIndex((s) => s.id === song.id);
-    if (existingIdx !== -1) {
-      await playSongAtIndex(existingIdx);
-      return;
-    }
-    setSongs((prev) => [song, ...prev.filter((s) => s.id !== song.id)]);
-    setCurrentSongIndex(0);
-    recordSongPlay(song);
-    await startAudioElementPlayback(song);
-  };
-
-  // Toggle Play / Pause
-  const togglePlayPause = async () => {
-    if (!currentSong) {
-      if (songs.length > 0) {
-        await playSongAtIndex(0);
+      if (idx !== -1) {
+        const copy = [...prev];
+        copy[idx] = {
+          ...copy[idx],
+          totalListenSeconds: copy[idx].totalListenSeconds + seconds,
+          lastPlayed: Date.now(),
+        };
+        return copy;
       }
-      return;
-    }
-
-    await ensureAudioEngineInit();
-    const el = audioRef.current;
-    if (!el) return;
-
-    if (isPlaying) {
-      el.pause();
-      setIsPlaying(false);
-    } else {
-      if (!el.src) {
-        await startAudioElementPlayback(currentSong);
-        return;
-      }
-      applyRateAndPitch(el, playbackRate, preservesPitch);
-      try {
-        await el.play();
-        setIsPlaying(true);
-      } catch (e: any) {
-        console.warn("Play error:", e);
-        setIsPlaying(false);
-        setAudioError(`Playback failed: ${e?.message || "Error"}`);
-      }
-    }
+      return prev;
+    });
   };
 
-  // Next Track
-  const playNextTrack = () => {
-    if (songs.length === 0) return;
-
-    if (isShuffle) {
-      const nextIdx = Math.floor(Math.random() * songs.length);
-      playSongAtIndex(nextIdx);
-      return;
-    }
-
-    if (currentSongIndex < songs.length - 1) {
-      playSongAtIndex(currentSongIndex + 1);
-    } else if (loopMode === "all") {
-      playSongAtIndex(0);
-    } else {
-      setIsPlaying(false);
-    }
-  };
-
-  // Previous Track
-  const playPrevTrack = () => {
-    if (songs.length === 0) return;
-
-    if (currentTime > 3 && audioRef.current) {
-      audioRef.current.currentTime = 0;
-      return;
-    }
-
-    if (currentSongIndex > 0) {
-      playSongAtIndex(currentSongIndex - 1);
-    } else if (loopMode === "all") {
-      playSongAtIndex(songs.length - 1);
-    } else {
-      if (audioRef.current) {
-        audioRef.current.currentTime = 0;
-      }
-    }
-  };
-
-  // Handle Track Completion
-  const handleAudioEnded = () => {
-    if (loopMode === "one") {
-      if (audioRef.current) {
-        audioRef.current.currentTime = 0;
-        audioRef.current.play().catch(() => {});
-      }
-    } else {
-      playNextTrack();
-    }
-  };
-
-  // Volume & Mute (drives WebAudio masterGain + HTMLAudio fallback)
-  const handleVolumeChange = (newVol: number) => {
-    const safeVol = Math.max(0, Math.min(1, newVol));
-    if (safeVol > 0) lastNonZeroVolumeRef.current = safeVol;
-
-    setVolume(safeVol);
-    setIsMuted(safeVol === 0);
-    audioEngine.setMasterVolume(safeVol);
-
-    if (audioRef.current) {
-      audioRef.current.muted = safeVol === 0;
-      audioRef.current.volume = audioEngine.hasActiveGraph() ? 1 : safeVol;
-    }
-  };
-
-  const toggleMute = () => {
-    const audio = audioRef.current;
-
-    if (isMuted || volume === 0) {
-      const restoredVolume = volume > 0 ? volume : lastNonZeroVolumeRef.current;
-      setVolume(restoredVolume);
-      setIsMuted(false);
-      audioEngine.setMasterVolume(restoredVolume);
-      if (audio) {
-        audio.muted = false;
-        audio.volume = audioEngine.hasActiveGraph() ? 1 : restoredVolume;
-      }
-    } else {
-      if (volume > 0) lastNonZeroVolumeRef.current = volume;
-      setIsMuted(true);
-      audioEngine.setMasterVolume(0);
-      if (audio) {
-        audio.muted = true;
-        audio.volume = audioEngine.hasActiveGraph() ? 1 : 0;
-      }
-    }
-  };
-
-  const cycleLoopMode = () => {
-    if (loopMode === "none") setLoopMode("all");
-    else if (loopMode === "all") setLoopMode("one");
-    else setLoopMode("none");
-  };
-
-  const handleSeek = (newTime: number) => {
-    setCurrentTime(newTime);
-    if (audioRef.current) {
-      audioRef.current.currentTime = newTime;
-    }
-  };
-
-  const handleSelectFolder = async () => {
-    if (window.api && window.api.selectFolder) {
-      const selected = await window.api.selectFolder();
-      if (selected) {
-        setCurrentFolder(selected);
-        try {
-          localStorage.setItem("study_music_folder", selected);
-        } catch {
-          // Ignore
-        }
-      }
-    }
-  };
+  const {
+    audioRef,
+    currentSong,
+    audioProps,
+    loadSongs,
+    playSongAtIndex,
+    playDirectSongItem,
+    togglePlayPause,
+    playNextTrack,
+    playPrevTrack,
+    handleVolumeChange,
+    toggleMute,
+    cycleLoopMode,
+    handleSeek,
+    handleSelectFolder,
+  } = useAudioEngine({
+    onSongPlay: recordSongPlay,
+    onListeningTick: handleListeningTick,
+  });
 
   const toggleFavorite = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setFavorites((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
+    toggleFavoriteId(id);
   };
 
   // Add / Delete Subject Handlers
@@ -1638,724 +662,43 @@ export default function App() {
     setSessions((prev) => prev.filter((s) => s.id !== sessionId));
   };
 
-  // =========================================================================
-  // APP-LEVEL PERSISTENT TIMERS (Wall-clock driven, StrictMode-safe)
-  // =========================================================================
-
-  const initialTimerSnapshot = useMemo(() => {
-    try {
-      const raw = localStorage.getItem("switch_active_timers_v1");
-      if (raw) return JSON.parse(raw);
-    } catch {
-      // Ignore
-    }
-    return null;
-  }, []);
-
-  // 1. Persistent Stopwatch
-  const [swElapsedMs, setSwElapsedMs] = useState<number>(() =>
-    typeof initialTimerSnapshot?.swElapsedMs === "number"
-      ? Math.max(0, initialTimerSnapshot.swElapsedMs)
-      : 0,
-  );
-  const [swIsRunning, setSwIsRunning] = useState<boolean>(false);
-  const [swLaps, setSwLaps] = useState<
-    Array<{ index: number; time: number; splitTime: number }>
-  >(() =>
-    Array.isArray(initialTimerSnapshot?.swLaps)
-      ? initialTimerSnapshot.swLaps
-      : [],
-  );
-  const swStartTimeRef = useRef<number>(0);
-  const swIntervalRef = useRef<number | null>(null);
-  const swElapsedRef = useRef<number>(swElapsedMs);
-  swElapsedRef.current = swElapsedMs;
-
-  useEffect(() => {
-    if (swIsRunning) {
-      swStartTimeRef.current = Date.now() - swElapsedRef.current;
-      // If user is watching stopwatch or cinematic mode, animate smoothly at 40ms (25fps).
-      // On other tabs (music, dashboard, etc.), throttle to 500ms to eliminate unnecessary root App re-renders.
-      const intervalMs =
-        activeTab === "stopwatch" || activeTab === "cinematic" ? 40 : 500;
-      swIntervalRef.current = window.setInterval(() => {
-        setSwElapsedMs(Date.now() - swStartTimeRef.current);
-      }, intervalMs);
-    } else {
-      if (swIntervalRef.current) clearInterval(swIntervalRef.current);
-    }
-    return () => {
-      if (swIntervalRef.current) clearInterval(swIntervalRef.current);
-    };
-  }, [swIsRunning, activeTab]);
-
-  const toggleSw = () => {
-    playStudyChime("tap");
-    setSwIsRunning((prev) => !prev);
-  };
-
-  const resetSw = () => {
-    setSwIsRunning(false);
-    setSwElapsedMs(0);
-    setSwLaps([]);
-  };
-
-  const lapSw = () => {
-    if (!swIsRunning) return;
-    const prevTime = swLaps.length > 0 ? swLaps[0].time : 0;
-    const splitTime = swElapsedMs - prevTime;
-    setSwLaps((prev) => [
-      {
-        index: prev.length + 1,
-        time: swElapsedMs,
-        splitTime,
-      },
-      ...prev,
-    ]);
-  };
-
-  const saveSw = () => {
-    const mins = Math.round(swElapsedMs / 60000);
-    if (mins >= 1) {
-      handleStudySessionComplete(mins, "stopwatch");
-      playStudyChime("focusComplete");
-      showNotice(
-        `Logged ${mins}m stopwatch session to ${currentSubject?.name || "General Focus"}.`,
-        "success",
-      );
-      resetSw();
-    } else {
-      showNotice(
-        "Session is under 1 minute. Keep studying to log it.",
-        "warn",
-      );
-    }
-  };
-
-  // 2. Persistent Pomodoro (Wall-clock + StrictMode-safe completion)
-  const [pomoMode, setPomoMode] = useState<
-    "focus" | "shortBreak" | "longBreak"
-  >(() =>
-    initialTimerSnapshot?.pomoMode === "shortBreak" ||
-    initialTimerSnapshot?.pomoMode === "longBreak"
-      ? initialTimerSnapshot.pomoMode
-      : "focus",
-  );
-  const [pomoFocusMinutes, setPomoFocusMinutes] = useState<number>(() =>
-    typeof initialTimerSnapshot?.pomoFocusMinutes === "number" &&
-    initialTimerSnapshot.pomoFocusMinutes > 0
-      ? initialTimerSnapshot.pomoFocusMinutes
-      : focusMinutes,
-  );
-  const [pomoTimeLeft, setPomoTimeLeft] = useState<number>(() =>
-    typeof initialTimerSnapshot?.pomoTimeLeft === "number" &&
-    initialTimerSnapshot.pomoTimeLeft > 0
-      ? initialTimerSnapshot.pomoTimeLeft
-      : focusMinutes * 60,
-  );
-  const [pomoIsRunning, setPomoIsRunning] = useState<boolean>(false);
-  const [pomoCycleCount, setPomoCycleCount] = useState<number>(() =>
-    typeof initialTimerSnapshot?.pomoCycleCount === "number"
-      ? initialTimerSnapshot.pomoCycleCount
-      : 0,
-  );
-  const [pomoSelectedTree, setPomoSelectedTree] = useState<
-    PlantedTree["species"]
-  >(() =>
-    initialTimerSnapshot?.pomoSelectedTree || "sakura",
-  );
-
-  const pomoTimerRef = useRef<number | null>(null);
-  const pomoEndTimeRef = useRef<number | null>(null);
-  const pomoTimeLeftRef = useRef<number>(pomoTimeLeft);
-  pomoTimeLeftRef.current = pomoTimeLeft;
-  const pomoCompletedRef = useRef<boolean>(false);
-  const prevFocusSettingRef = useRef<number>(focusMinutes);
-  const prevShortBreakRef = useRef<number>(timerPreferences.shortBreakMinutes);
-  const prevLongBreakRef = useRef<number>(timerPreferences.longBreakMinutes);
-
-  const pomoModeRef = useRef(pomoMode);
-  pomoModeRef.current = pomoMode;
-  const pomoFocusMinutesRef = useRef(pomoFocusMinutes);
-  pomoFocusMinutesRef.current = pomoFocusMinutes;
-  const pomoCycleCountRef = useRef(pomoCycleCount);
-  pomoCycleCountRef.current = pomoCycleCount;
-  const pomoSelectedTreeRef = useRef(pomoSelectedTree);
-  pomoSelectedTreeRef.current = pomoSelectedTree;
-  const timerPrefsRef = useRef(timerPreferences);
-  timerPrefsRef.current = timerPreferences;
-  const currentSubjectRef = useRef(currentSubject);
-  currentSubjectRef.current = currentSubject;
-  const handlePomodoroCompleteRef = useRef(handlePomodoroComplete);
-  handlePomodoroCompleteRef.current = handlePomodoroComplete;
-  const handleStudySessionCompleteRef = useRef(handleStudySessionComplete);
-  handleStudySessionCompleteRef.current = handleStudySessionComplete;
-
-  // Only sync when the focusMinutes preference itself changes (never reset when pausing!)
-  useEffect(() => {
-    const prevMins = prevFocusSettingRef.current;
-    if (prevMins === focusMinutes) return;
-    prevFocusSettingRef.current = focusMinutes;
-    setPomoFocusMinutes(focusMinutes);
-    if (!pomoIsRunning && pomoMode === "focus" && pomoTimeLeftRef.current === prevMins * 60) {
-      const nextSecs = focusMinutes * 60;
-      pomoTimeLeftRef.current = nextSecs;
-      setPomoTimeLeft(nextSecs);
-    }
-  }, [focusMinutes, pomoIsRunning, pomoMode]);
-
-  // Sync break duration preferences if changed while idle in that break mode
-  useEffect(() => {
-    const prevShort = prevShortBreakRef.current;
-    const prevLong = prevLongBreakRef.current;
-    prevShortBreakRef.current = timerPreferences.shortBreakMinutes;
-    prevLongBreakRef.current = timerPreferences.longBreakMinutes;
-
-    if (!pomoIsRunning && pomoMode === "shortBreak" && prevShort !== timerPreferences.shortBreakMinutes && pomoTimeLeftRef.current === prevShort * 60) {
-      const nextSecs = timerPreferences.shortBreakMinutes * 60;
-      pomoTimeLeftRef.current = nextSecs;
-      setPomoTimeLeft(nextSecs);
-    }
-    if (!pomoIsRunning && pomoMode === "longBreak" && prevLong !== timerPreferences.longBreakMinutes && pomoTimeLeftRef.current === prevLong * 60) {
-      const nextSecs = timerPreferences.longBreakMinutes * 60;
-      pomoTimeLeftRef.current = nextSecs;
-      setPomoTimeLeft(nextSecs);
-    }
-  }, [timerPreferences.shortBreakMinutes, timerPreferences.longBreakMinutes, pomoIsRunning, pomoMode]);
-
-  useEffect(() => {
-    if (pomoIsRunning) {
-      pomoCompletedRef.current = false;
-      pomoEndTimeRef.current = Date.now() + pomoTimeLeftRef.current * 1000;
-
-      pomoTimerRef.current = window.setInterval(() => {
-        const endMs = pomoEndTimeRef.current;
-        if (!endMs) return;
-        const rem = Math.max(0, Math.ceil((endMs - Date.now()) / 1000));
-        if (rem !== pomoTimeLeftRef.current) {
-          pomoTimeLeftRef.current = rem;
-          setPomoTimeLeft(rem);
-        }
-
-        if (rem <= 0 && !pomoCompletedRef.current) {
-          pomoCompletedRef.current = true;
-          pomoEndTimeRef.current = null;
-
-          const activeMode = pomoModeRef.current;
-          const activeFocusMins = pomoFocusMinutesRef.current;
-          const prefs = timerPrefsRef.current;
-          const subName = currentSubjectRef.current?.name || "General Focus";
-
-          if (activeMode === "focus") {
-            playStudyChime("focusComplete");
-            handlePomodoroCompleteRef.current(
-              activeFocusMins,
-              "pomodoro",
-              pomoSelectedTreeRef.current,
-            );
-            const nextCycle = pomoCycleCountRef.current + 1;
-            setPomoCycleCount(nextCycle);
-
-            const nextMode = nextCycle % 4 === 0 ? "longBreak" : "shortBreak";
-            const nextSecs =
-              (nextMode === "longBreak"
-                ? prefs.longBreakMinutes
-                : prefs.shortBreakMinutes) * 60;
-            setPomoMode(nextMode);
-            pomoTimeLeftRef.current = nextSecs;
-            setPomoTimeLeft(nextSecs);
-
-            showNotice(
-              `${activeFocusMins}m focus complete (${subName}). ${nextMode === "longBreak" ? "Long" : "Short"} break ready!`,
-              "success",
-            );
-            if (prefs.enableDesktopNotifications) {
-              void sendStudyNotification(
-                "Focus Sprint Complete",
-                `${activeFocusMins}m ${subName} logged. Time for a ${nextMode === "longBreak" ? "long" : "short"} break.`,
-              );
-            }
-
-            if (prefs.autoStartBreaks) {
-              pomoCompletedRef.current = false;
-              pomoEndTimeRef.current = Date.now() + nextSecs * 1000;
-            } else {
-              setPomoIsRunning(false);
-            }
-          } else {
-            playStudyChime("breakComplete");
-            const nextSecs = activeFocusMins * 60;
-            setPomoMode("focus");
-            pomoTimeLeftRef.current = nextSecs;
-            setPomoTimeLeft(nextSecs);
-
-            showNotice("Break finished — ready to focus!", "info");
-            if (prefs.enableDesktopNotifications) {
-              void sendStudyNotification(
-                "Break Complete",
-                `Ready to start your next ${activeFocusMins}m sprint (${subName}).`,
-              );
-            }
-
-            if (prefs.autoStartNextFocus) {
-              pomoCompletedRef.current = false;
-              pomoEndTimeRef.current = Date.now() + nextSecs * 1000;
-            } else {
-              setPomoIsRunning(false);
-            }
-          }
-        }
-      }, 250);
-    } else {
-      pomoEndTimeRef.current = null;
-      if (pomoTimerRef.current) clearInterval(pomoTimerRef.current);
-    }
-    return () => {
-      if (pomoTimerRef.current) clearInterval(pomoTimerRef.current);
-    };
-  }, [pomoIsRunning]);
-
-  const togglePomo = () => {
-    playStudyChime("tap");
-    setPomoIsRunning((prev) => !prev);
-  };
-
-  const resetPomo = () => {
-    setPomoIsRunning(false);
-    const secs =
-      pomoMode === "focus"
-        ? pomoFocusMinutes * 60
-        : pomoMode === "shortBreak"
-          ? timerPreferences.shortBreakMinutes * 60
-          : timerPreferences.longBreakMinutes * 60;
-    pomoTimeLeftRef.current = secs;
-    setPomoTimeLeft(secs);
-  };
-
-  const skipPomo = () => {
-    setPomoIsRunning(false);
-    if (pomoMode === "focus") {
-      const secs = timerPreferences.shortBreakMinutes * 60;
-      setPomoMode("shortBreak");
-      pomoTimeLeftRef.current = secs;
-      setPomoTimeLeft(secs);
-    } else {
-      const secs = pomoFocusMinutes * 60;
-      setPomoMode("focus");
-      pomoTimeLeftRef.current = secs;
-      setPomoTimeLeft(secs);
-    }
-  };
-
-  const handleSwitchPomoMode = (
-    newMode: "focus" | "shortBreak" | "longBreak",
-  ) => {
-    setPomoIsRunning(false);
-    setPomoMode(newMode);
-    const secs =
-      newMode === "focus"
-        ? pomoFocusMinutes * 60
-        : newMode === "shortBreak"
-          ? timerPreferences.shortBreakMinutes * 60
-          : timerPreferences.longBreakMinutes * 60;
-    pomoTimeLeftRef.current = secs;
-    setPomoTimeLeft(secs);
-  };
-
-  const handleChangePomoFocusMinutes = (mins: number) => {
-    setPomoIsRunning(false);
-    setPomoFocusMinutes(mins);
-    setFocusMinutes(mins);
-    if (pomoMode === "focus") {
-      const secs = mins * 60;
-      pomoTimeLeftRef.current = secs;
-      setPomoTimeLeft(secs);
-    }
-  };
-
-  const logPomoEarly = () => {
-    if (pomoMode !== "focus") return;
-    const elapsedMins = Math.floor(
-      Math.max(0, pomoFocusMinutes * 60 - pomoTimeLeft) / 60,
-    );
-    if (elapsedMins < 1) return;
-    playStudyChime("focusComplete");
-    handlePomodoroComplete(elapsedMins, "pomodoro", pomoSelectedTree);
-    showNotice(
-      `Logged ${elapsedMins}m early to ${currentSubject?.name || "General Focus"}.`,
-      "success",
-    );
-    resetPomo();
-  };
-
-  // 3. Persistent Countdown (Wall-clock + StrictMode-safe completion)
-  const [cdInitialMinutes, setCdInitialMinutes] = useState<number>(() =>
-    typeof initialTimerSnapshot?.cdInitialMinutes === "number" &&
-    initialTimerSnapshot.cdInitialMinutes > 0
-      ? initialTimerSnapshot.cdInitialMinutes
-      : 30,
-  );
-  const [cdSecondsRemaining, setCdSecondsRemaining] = useState<number>(() =>
-    typeof initialTimerSnapshot?.cdSecondsRemaining === "number" &&
-    initialTimerSnapshot.cdSecondsRemaining > 0
-      ? initialTimerSnapshot.cdSecondsRemaining
-      : 30 * 60,
-  );
-  const [cdIsRunning, setCdIsRunning] = useState<boolean>(false);
-  const cdTimerRef = useRef<number | null>(null);
-  const cdEndTimeRef = useRef<number | null>(null);
-  const cdSecondsRef = useRef<number>(cdSecondsRemaining);
-  cdSecondsRef.current = cdSecondsRemaining;
-  const cdInitialMinutesRef = useRef<number>(cdInitialMinutes);
-  cdInitialMinutesRef.current = cdInitialMinutes;
-  const cdCompletedRef = useRef<boolean>(false);
-
-  useEffect(() => {
-    if (cdIsRunning) {
-      cdCompletedRef.current = false;
-      cdEndTimeRef.current = Date.now() + cdSecondsRef.current * 1000;
-
-      cdTimerRef.current = window.setInterval(() => {
-        const endMs = cdEndTimeRef.current;
-        if (!endMs) return;
-        const rem = Math.max(0, Math.ceil((endMs - Date.now()) / 1000));
-        if (rem !== cdSecondsRef.current) {
-          cdSecondsRef.current = rem;
-          setCdSecondsRemaining(rem);
-        }
-
-        if (rem <= 0 && !cdCompletedRef.current) {
-          cdCompletedRef.current = true;
-          cdEndTimeRef.current = null;
-          const mins = cdInitialMinutesRef.current;
-          const subName = currentSubjectRef.current?.name || "General Focus";
-          const prefs = timerPrefsRef.current;
-
-          playStudyChime("focusComplete");
-          handleStudySessionCompleteRef.current(mins, "timer");
-          setCdIsRunning(false);
-          const resetSecs = mins * 60;
-          cdSecondsRef.current = resetSecs;
-          setCdSecondsRemaining(resetSecs);
-
-          showNotice(`${mins}m countdown complete (${subName}).`, "success");
-          if (prefs.enableDesktopNotifications) {
-            void sendStudyNotification(
-              "Countdown Complete",
-              `${mins}m ${subName} session logged.`,
-            );
-          }
-        }
-      }, 250);
-    } else {
-      cdEndTimeRef.current = null;
-      if (cdTimerRef.current) clearInterval(cdTimerRef.current);
-    }
-    return () => {
-      if (cdTimerRef.current) clearInterval(cdTimerRef.current);
-    };
-  }, [cdIsRunning]);
-
-  const toggleCd = () => {
-    playStudyChime("tap");
-    setCdIsRunning((prev) => !prev);
-  };
-
-  const resetCd = () => {
-    setCdIsRunning(false);
-    const secs = cdInitialMinutes * 60;
-    cdSecondsRef.current = secs;
-    setCdSecondsRemaining(secs);
-  };
-
-  const handleSelectCdPreset = (mins: number) => {
-    setCdIsRunning(false);
-    setCdInitialMinutes(mins);
-    const secs = mins * 60;
-    cdSecondsRef.current = secs;
-    setCdSecondsRemaining(secs);
-  };
-
-  const logCdEarly = () => {
-    const elapsedMins = Math.floor(
-      Math.max(0, cdInitialMinutes * 60 - cdSecondsRemaining) / 60,
-    );
-    if (elapsedMins < 1) return;
-    playStudyChime("focusComplete");
-    handleStudySessionComplete(elapsedMins, "timer");
-    showNotice(
-      `Logged ${elapsedMins}m early to ${currentSubject?.name || "General Focus"}.`,
-      "success",
-    );
-    resetCd();
-  };
-
-  // Persist active timer snapshot cleanly (so Stopwatch/paused timers survive restarts)
-  useEffect(() => {
-    const saveTimerSnapshot = () => {
-      try {
-        const snapshot = {
-          swElapsedMs: swIsRunning
-            ? Math.max(0, Date.now() - swStartTimeRef.current)
-            : swElapsedRef.current,
-          swLaps,
-          pomoMode,
-          pomoFocusMinutes,
-          pomoTimeLeft,
-          pomoCycleCount,
-          pomoSelectedTree,
-          cdInitialMinutes,
-          cdSecondsRemaining,
-        };
-        localStorage.setItem(
-          "switch_active_timers_v1",
-          JSON.stringify(snapshot),
-        );
-      } catch {
-        // Ignore
-      }
-    };
-
-    saveTimerSnapshot();
-    window.addEventListener("beforeunload", saveTimerSnapshot);
-    return () => window.removeEventListener("beforeunload", saveTimerSnapshot);
-  }, [
+  // App-level persistent timers (Phase 3)
+  const {
+    swElapsedMs,
     swIsRunning,
     swLaps,
     pomoMode,
     pomoFocusMinutes,
     pomoTimeLeft,
+    pomoIsRunning,
     pomoCycleCount,
     pomoSelectedTree,
     cdInitialMinutes,
     cdSecondsRemaining,
-  ]);
-
-  // Live Window Title Sync (Taskbar/Titlebar countdown while working in other apps)
-  const lastTitleRef = useRef<string>("");
-  useEffect(() => {
-    const subLabel = currentSubject?.name || "Focus";
-    let nextTitle = "Switch - Study Workspace & Music Studio";
-
-    if (pomoIsRunning) {
-      const m = Math.floor(pomoTimeLeft / 60);
-      const s = pomoTimeLeft % 60;
-      const clock = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-      nextTitle =
-        pomoMode === "focus"
-          ? `${clock} · ${subLabel} — Switch`
-          : `${clock} · Break — Switch`;
-    } else if (swIsRunning) {
-      const totalSecs = Math.floor(swElapsedMs / 1000);
-      const m = Math.floor(totalSecs / 60);
-      const s = totalSecs % 60;
-      const clock = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-      nextTitle = `${clock} · ${subLabel} — Switch`;
-    } else if (cdIsRunning) {
-      const m = Math.floor(cdSecondsRemaining / 60);
-      const s = cdSecondsRemaining % 60;
-      const clock = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-      nextTitle = `${clock} · Timer (${subLabel}) — Switch`;
-    }
-
-    if (nextTitle !== lastTitleRef.current) {
-      lastTitleRef.current = nextTitle;
-      document.title = nextTitle;
-      void window.api?.setWindowTitle?.(nextTitle);
-    }
-  }, [
-    pomoIsRunning,
-    pomoTimeLeft,
-    pomoMode,
-    swIsRunning,
-    Math.floor(swElapsedMs / 1000),
     cdIsRunning,
-    cdSecondsRemaining,
-    currentSubject?.name,
-  ]);
+    toggleSw,
+    resetSw,
+    lapSw,
+    saveSw,
+    togglePomo,
+    resetPomo,
+    skipPomo,
+    handleSwitchPomoMode,
+    handleChangePomoFocusMinutes,
+    logPomoEarly,
+    toggleCd,
+    resetCd,
+    handleSelectCdPreset,
+    logCdEarly,
+    setPomoSelectedTree,
+  } = useTimers({
+    onStudySessionComplete: handleStudySessionComplete,
+    onPomodoroComplete: handlePomodoroComplete,
+  });
 
-  // Workspace Backup Export & Import Handlers
-  const handleExportBackup = async () => {
-    const payload: WorkspaceBackupPayload = {
-      exportVersion: 1,
-      app: "Switch",
-      exportedAt: new Date().toISOString(),
-      data: {
-        userProfile,
-        currentFolder,
-        currentTheme,
-        customThemes,
-        layoutSettings,
-        timerPreferences,
-        ambientPreferences,
-        switchPersonaConfig,
-        streakSettings,
-        focusMinutes,
-        dailyGoalHours,
-        subjects,
-        sessions,
-        plantedTrees,
-        tasks,
-        goals,
-        mindMaps,
-        songPlayRecords,
-        activityLogs,
-        favorites: Array.from(favorites),
-        volume,
-        loopMode,
-        audioSettings: {
-          bands: audioEngine.currentBands,
-          preset: audioEngine.currentPreset,
-          bassBoostDb: audioEngine.bassBoostDb,
-          pan: audioEngine.pan,
-          spatialEnabled: audioEngine.spatialEnabled,
-          spatialIntensity: audioEngine.spatialIntensity,
-          playbackRate,
-          preservesPitch,
-        },
-      },
-    };
-
-    const json = JSON.stringify(payload, null, 2);
-    const defaultName = `switch_backup_${new Date().toISOString().slice(0, 10)}.json`;
-    if (window.api?.saveTextFile) {
-      const savedPath = await window.api.saveTextFile(defaultName, json);
-      if (savedPath) {
-        showNotice(`Backup saved to ${savedPath}`, "success");
-      }
-      return;
-    }
-
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = defaultName;
-    a.click();
-    URL.revokeObjectURL(url);
-    showNotice("Workspace backup downloaded.", "success");
-  };
-
-  const handleImportBackup = (
-    backup: WorkspaceBackupPayload,
-    mode: "replace" | "merge",
-  ) => {
-    const d = backup.data;
-    const mergeById = <T extends { id: string }>(
-      current: T[],
-      incoming?: T[],
-    ): T[] => {
-      if (!Array.isArray(incoming)) return current;
-      if (mode === "replace") return incoming;
-      const seen = new Set(current.map((item) => item.id));
-      return [...current, ...incoming.filter((item) => item && !seen.has(item.id))];
-    };
-
-    if (Array.isArray(d.subjects) && d.subjects.length > 0) {
-      setSubjects((prev) => mergeById(prev, d.subjects));
-    }
-    if (Array.isArray(d.sessions)) {
-      setSessions((prev) => mergeById(prev, d.sessions));
-    }
-    if (Array.isArray(d.plantedTrees)) {
-      setPlantedTrees((prev) => mergeById(prev, d.plantedTrees));
-    }
-    if (Array.isArray(d.tasks)) {
-      setTasks((prev) => mergeById(prev, d.tasks));
-    }
-    if (Array.isArray(d.goals)) {
-      setGoals((prev) => mergeById(prev, d.goals));
-    }
-    if (Array.isArray(d.mindMaps)) {
-      setMindMaps((prev) => mergeById(prev, d.mindMaps));
-    }
-    if (Array.isArray(d.customThemes)) {
-      setCustomThemes((prev) => mergeById(prev, d.customThemes));
-    }
-    if (Array.isArray(d.activityLogs)) {
-      setActivityLogs((prev) => mergeById(prev, d.activityLogs).slice(0, 100));
-    }
-    if (Array.isArray(d.songPlayRecords)) {
-      setSongPlayRecords((prev) => {
-        if (mode === "replace") return d.songPlayRecords!;
-        const existing = new Set(prev.map((r) => r.songId));
-        return [
-          ...prev,
-          ...d.songPlayRecords!.filter((r) => r && !existing.has(r.songId)),
-        ];
-      });
-    }
-    if (Array.isArray(d.favorites)) {
-      setFavorites((prev) =>
-        mode === "replace"
-          ? new Set(d.favorites)
-          : new Set([...Array.from(prev), ...d.favorites!]),
-      );
-    }
-
-    if (mode === "replace") {
-      if (d.userProfile?.humanName && d.userProfile?.hollowName) {
-        setUserProfile(d.userProfile);
-        void window.api?.saveUserProfile?.(d.userProfile);
-      }
-      if (typeof d.currentFolder === "string" && d.currentFolder.trim()) {
-        setCurrentFolder(d.currentFolder.trim());
-      }
-      if (d.currentTheme) setCurrentTheme(d.currentTheme);
-      if (d.layoutSettings) {
-        setLayoutSettings({ ...DEFAULT_LAYOUT_SETTINGS, ...d.layoutSettings });
-      }
-      if (d.timerPreferences) {
-        setTimerPreferences({
-          ...DEFAULT_TIMER_PREFERENCES,
-          ...d.timerPreferences,
-        });
-      }
-      if (d.ambientPreferences) {
-        setAmbientPreferences({
-          ...DEFAULT_AMBIENT_PREFERENCES,
-          ...d.ambientPreferences,
-          channels: {
-            ...DEFAULT_AMBIENT_PREFERENCES.channels,
-            ...(d.ambientPreferences.channels || {}),
-          },
-        });
-      }
-      if (d.switchPersonaConfig) {
-        setSwitchPersonaConfig({
-          ...DEFAULT_SWITCH_PERSONA_CONFIG,
-          ...d.switchPersonaConfig,
-        });
-      }
-      if (d.streakSettings) {
-        setStreakSettings({
-          ...DEFAULT_STREAK_SETTINGS,
-          ...d.streakSettings,
-        });
-      }
-      if (typeof d.focusMinutes === "number") setFocusMinutes(d.focusMinutes);
-      if (typeof d.dailyGoalHours === "number") {
-        setDailyGoalHours(d.dailyGoalHours);
-      }
-      if (typeof d.volume === "number") handleVolumeChange(d.volume);
-      if (d.audioSettings) {
-        audioEngine.applySnapshot(d.audioSettings);
-        if (typeof d.audioSettings.playbackRate === "number") {
-          setPlaybackRate(d.audioSettings.playbackRate);
-        }
-        if (typeof d.audioSettings.preservesPitch === "boolean") {
-          setPreservesPitch(d.audioSettings.preservesPitch);
-        }
-      }
-    }
-
-    showNotice(
-      mode === "replace"
-        ? "Workspace restored from backup."
-        : "Backup merged into your workspace.",
-      "success",
-    );
-  };
+  const { handleExportBackup, handleImportBackup } = useWorkspaceBackup({
+    onVolumeChange: handleVolumeChange,
+  });
 
   // Filter & Sort Songs in Music Tab
   const filteredSongs = useMemo(() => {
@@ -2465,10 +808,6 @@ export default function App() {
     setMindMaps((prev) => prev.filter((m) => m.id !== mapId));
   };
 
-  const pendingTasksCount = useMemo(() => {
-    return tasks.filter((t) => !t.completed).length;
-  }, [tasks]);
-
   return (
     <div
       className={`startup-app-viewport ${isHollowMode ? "hollow-active" : ""}`}
@@ -2476,314 +815,9 @@ export default function App() {
       {isSwitchFlashing && <div className="switch-screen-flash" />}
 
       {/* Hidden Persistent Audio Element */}
-      <audio
-        ref={audioRef}
-        crossOrigin="anonymous"
-        onPlay={() => {
-          setIsPlaying(true);
-          setAudioError(null);
-          if (audioRef.current) {
-            applyRateAndPitch(audioRef.current, playbackRate, preservesPitch);
-          }
-        }}
-        onPause={() => setIsPlaying(false)}
-        onTimeUpdate={() => {
-          if (audioRef.current) {
-            const cur = audioRef.current.currentTime;
-            setCurrentTime(cur);
-            if (
-              audioRef.current.duration &&
-              isFinite(audioRef.current.duration) &&
-              Math.abs(audioRef.current.duration - duration) > 0.5
-            ) {
-              setDuration(audioRef.current.duration);
-            }
+      <audio ref={audioRef} {...audioProps} />
 
-            // Accumulate listening duration every ~3 seconds
-            const now = Date.now();
-            if (currentSong && now - lastTimeTickRef.current > 3000) {
-              lastTimeTickRef.current = now;
-              setSongPlayRecords((prev) => {
-                const idx = prev.findIndex(
-                  (r) =>
-                    r.songId === currentSong.id ||
-                    (r.title.toLowerCase() ===
-                      currentSong.title.toLowerCase() &&
-                      r.artist.toLowerCase() ===
-                        currentSong.artist.toLowerCase()),
-                );
-                if (idx !== -1) {
-                  const copy = [...prev];
-                  copy[idx] = {
-                    ...copy[idx],
-                    totalListenSeconds: copy[idx].totalListenSeconds + 3,
-                    lastPlayed: now,
-                  };
-                  return copy;
-                }
-                return prev;
-              });
-            }
-          }
-        }}
-        onLoadedMetadata={() => {
-          if (audioRef.current) {
-            if (isFinite(audioRef.current.duration)) {
-              setDuration(audioRef.current.duration || 0);
-            }
-            applyRateAndPitch(audioRef.current, playbackRate, preservesPitch);
-          }
-        }}
-        onDurationChange={() => {
-          if (audioRef.current && isFinite(audioRef.current.duration)) {
-            setDuration(audioRef.current.duration || 0);
-          }
-        }}
-        onError={() => {
-          setIsPlaying(false);
-          if (currentSong) {
-            setAudioError(
-              `Unable to decode "${currentSong.title}". Check that the file exists and is supported.`,
-            );
-          }
-        }}
-        onEnded={handleAudioEnded}
-      />
-
-      {/* Left Sidebar Navigation */}
-      <aside className="startup-sidebar">
-        <div
-          className="sidebar-brand-block"
-          onClick={() => setActiveTab("dashboard")}
-        >
-          <div className="brand-symbol-box">
-            <span className={`brand-monogram ${isHollowMode ? "hollow" : ""}`}>
-              S
-            </span>
-          </div>
-          <div className="brand-title-wrap">
-            <div className="brand-name-row">
-              <span className="brand-heavy-title">Switch</span>
-              <span className={`brand-sub-tag ${isHollowMode ? "hollow" : ""}`}>
-                {isHollowMode ? "Hollow" : "Human"}
-              </span>
-            </div>
-            <span className="brand-micro-tag">
-              {userProfile
-                ? isHollowMode
-                  ? userProfile.hollowName
-                  : userProfile.humanName
-                : "Workspace"}
-            </span>
-          </div>
-        </div>
-
-        <nav className="sidebar-nav-group">
-          <span className="sidebar-group-title">Focus</span>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "dashboard" ? "active" : ""}`}
-            onClick={() => setActiveTab("dashboard")}
-          >
-            <DashboardIcon size={16} />
-            <span className="nav-label-text">Overview</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "pomodoro" ? "active" : ""}`}
-            onClick={() => setActiveTab("pomodoro")}
-          >
-            <PomodoroIcon size={16} />
-            <span className="nav-label-text">Pomodoro</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "stopwatch" ? "active" : ""}`}
-            onClick={() => setActiveTab("stopwatch")}
-          >
-            <StopwatchIcon size={16} />
-            <span className="nav-label-text">Stopwatch</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "timer" ? "active" : ""}`}
-            onClick={() => setActiveTab("timer")}
-          >
-            <TimerIcon size={16} />
-            <span className="nav-label-text">Countdown</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "forest" ? "active" : ""}`}
-            onClick={() => setActiveTab("forest")}
-          >
-            <TreeIcon size={16} />
-            <span className="nav-label-text">Forest</span>
-            {plantedTrees.length > 0 && (
-              <span className="nav-pill-count">{plantedTrees.length}</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "tasks" ? "active" : ""}`}
-            onClick={() => setActiveTab("tasks")}
-            title="Tasks and daily schedule"
-          >
-            <TasksIcon size={16} />
-            <span className="nav-label-text">Tasks</span>
-            {pendingTasksCount > 0 && (
-              <span className="nav-pill-count">{pendingTasksCount}</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "goals" ? "active" : ""}`}
-            onClick={() => setActiveTab("goals")}
-            title="Goals and milestone targets"
-          >
-            <TargetIcon size={16} />
-            <span className="nav-label-text">Goals</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "mindmaps" ? "active" : ""}`}
-            onClick={() => setActiveTab("mindmaps")}
-            title="Concept mind maps"
-          >
-            <MindMapIcon size={16} />
-            <span className="nav-label-text">Mind Maps</span>
-            {mindMaps.length > 0 && (
-              <span className="nav-pill-count">{mindMaps.length}</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "analytics" ? "active" : ""}`}
-            onClick={() => setActiveTab("analytics")}
-          >
-            <ChartPieIcon size={16} />
-            <span className="nav-label-text">Analytics</span>
-          </button>
-
-          <span className="sidebar-group-title sidebar-group-spaced">
-            Audio
-          </span>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "music" ? "active" : ""}`}
-            onClick={() => setActiveTab("music")}
-          >
-            <MusicIcon size={16} />
-            <span className="nav-label-text">Library</span>
-            {isPlaying && <span className="sidebar-live-wave-dot" />}
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "remix" ? "active" : ""}`}
-            onClick={() => setActiveTab("remix")}
-            title="Speed, pitch, and reverb processing"
-          >
-            <SparklesIcon size={16} />
-            <span className="nav-label-text">Remix Lab</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "cinematic" ? "active" : ""}`}
-            onClick={() => setActiveTab("cinematic")}
-            title="Looping video backdrop with focus controls"
-          >
-            <VideoIcon size={16} />
-            <span className="nav-label-text">Cinema</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "namida" ? "active" : ""}`}
-            onClick={() => setActiveTab("namida")}
-            title="Search and download music to local library"
-          >
-            <DownloadIcon size={16} />
-            <span className="nav-label-text">Discover</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "videoplay" ? "active" : ""}`}
-            onClick={() => {
-              setVideoPlayRequest(null);
-              setActiveTab("videoplay");
-            }}
-            title="Watch YouTube videos inside Switch"
-          >
-            <VideoIcon size={16} />
-            <span className="nav-label-text">Video Play</span>
-            {activeTab === "videoplay" && (
-              <span className="sidebar-live-wave-dot" />
-            )}
-          </button>
-
-          <span className="sidebar-group-title sidebar-group-spaced">
-            Tools
-          </span>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeTab === "calculator" ? "active" : ""}`}
-            onClick={() => setActiveTab("calculator")}
-            title="Scientific calculator and 2D/3D graph plotter"
-          >
-            <CalculatorIcon size={16} />
-            <span className="nav-label-text">Calculator</span>
-          </button>
-        </nav>
-
-        <div className="sidebar-footer-group">
-          <span className="sidebar-group-title">Workspace</span>
-
-          <button
-            type="button"
-            className="sidebar-util-btn"
-            onClick={() => setIsSubjectModalOpen(true)}
-            title="Subjects Manager"
-          >
-            <BookOpenIcon size={15} />
-            <span>Subjects</span>
-            <span className="util-badge">{subjects.length}</span>
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-util-btn"
-            onClick={() => setIsThemeModalOpen(true)}
-            title="Themes and Preferences"
-          >
-            <PaletteIcon size={15} />
-            <span>Preferences</span>
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-util-btn"
-            onClick={() => setIsSoundSettingsOpen(true)}
-            title="Equalizer and audio output"
-          >
-            <EqualizerIcon size={15} />
-            <span>Sound & EQ</span>
-          </button>
-        </div>
-      </aside>
+      <Sidebar />
 
       <div className="startup-main-wrapper">
         <header className="startup-top-bar">
@@ -3167,11 +1201,7 @@ export default function App() {
               onToggle={toggleCd}
               onReset={resetCd}
               onSelectPreset={handleSelectCdPreset}
-              onApplyCustom={(mins) => {
-                setCdInitialMinutes(mins);
-                cdSecondsRef.current = mins * 60;
-                setCdSecondsRemaining(mins * 60);
-              }}
+              onApplyCustom={handleSelectCdPreset}
               onLogEarly={logCdEarly}
               tasks={tasks}
               goals={goals}
@@ -3348,8 +1378,8 @@ export default function App() {
                         type="button"
                         className="visualizer-mode-toggle"
                         onClick={() =>
-                          setVisualizerMode((prev) =>
-                            prev === "bars" ? "wave" : "bars",
+                          setVisualizerMode(
+                            visualizerMode === "bars" ? "wave" : "bars",
                           )
                         }
                       >
@@ -3542,9 +1572,9 @@ export default function App() {
               onSongVolumeChange={handleVolumeChange}
               onToggleSongMute={toggleMute}
               onCycleSongLoop={cycleLoopMode}
-              onToggleSongShuffle={() => setIsShuffle((s) => !s)}
+              onToggleSongShuffle={() => setIsShuffle(!isShuffle)}
               onSelectSongIndex={playSongAtIndex}
-              onToggleLyrics={() => setIsLyricsOpen((prev) => !prev)}
+              onToggleLyrics={() => setIsLyricsOpen(!isLyricsOpen)}
               isLyricsOpen={isLyricsOpen}
               onOpenSoundSettings={() => setIsSoundSettingsOpen(true)}
               tasks={tasks}
@@ -3654,7 +1684,7 @@ export default function App() {
                 <button
                   type="button"
                   className={`player-sub-btn ${isShuffle ? "active" : ""}`}
-                  onClick={() => setIsShuffle((s) => !s)}
+                  onClick={() => setIsShuffle(!isShuffle)}
                   title={isShuffle ? "Shuffle enabled" : "Shuffle disabled"}
                 >
                   <ShuffleIcon
@@ -3765,7 +1795,7 @@ export default function App() {
               <button
                 type="button"
                 className={`player-sub-btn ${isLyricsOpen ? "active" : ""}`}
-                onClick={() => setIsLyricsOpen((prev) => !prev)}
+                onClick={() => setIsLyricsOpen(!isLyricsOpen)}
                 title={isLyricsOpen ? "Hide Lyrics Panel" : "Show Lyrics Panel"}
               >
                 <LyricsIcon
@@ -3871,7 +1901,7 @@ export default function App() {
           if (audioRef.current) {
             applyRateAndPitch(audioRef.current, rate, preservesPitch);
           }
-          setAudioSettingsRev((r) => r + 1);
+          bumpAudioSettingsRev();
         }}
         preservesPitch={preservesPitch}
         onPreservesPitchChange={(pres) => {
@@ -3879,9 +1909,9 @@ export default function App() {
           if (audioRef.current) {
             applyRateAndPitch(audioRef.current, playbackRate, pres);
           }
-          setAudioSettingsRev((r) => r + 1);
+          bumpAudioSettingsRev();
         }}
-        onSettingsChanged={() => setAudioSettingsRev((r) => r + 1)}
+        onSettingsChanged={() => bumpAudioSettingsRev()}
         currentSong={currentSong}
         isPlaying={isPlaying}
         onTogglePlayPause={togglePlayPause}

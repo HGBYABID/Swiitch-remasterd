@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { OnlineMusicTrack } from '../types'
+import type { OnlineMusicTrack, VideoPlayRequest } from '../types'
 import {
   downloadTrackToLibrary,
   searchInternetMusic,
@@ -18,11 +18,6 @@ import {
   VolumeIcon,
   XIcon
 } from './Icons'
-
-export interface VideoPlayRequest {
-  key: number
-  track: OnlineMusicTrack
-}
 
 interface VideoPlayProps {
   initialRequest?: VideoPlayRequest | null

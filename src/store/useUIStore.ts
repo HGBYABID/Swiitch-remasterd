@@ -1,0 +1,120 @@
+import { create } from 'zustand'
+import type { AppTab, OnlineMusicTrack, VideoPlayRequest } from '../types'
+
+/**
+ * Phase 1 of the App.tsx decomposition: transient UI state lives here.
+ *
+ * Persistence deliberately stays in App.tsx for now so the existing
+ * localStorage/study-data keys and migration behaviour are untouched.
+ */
+
+export interface AppNotice {
+  text: string
+  tone: 'info' | 'success' | 'warn'
+}
+
+const VALID_TABS: readonly AppTab[] = [
+  'dashboard',
+  'pomodoro',
+  'stopwatch',
+  'timer',
+  'forest',
+  'tasks',
+  'goals',
+  'mindmaps',
+  'analytics',
+  'music',
+  'namida',
+  'videoplay',
+  'remix',
+  'cinematic',
+  'calculator'
+]
+
+function readSavedTab(): AppTab {
+  try {
+    const saved = localStorage.getItem('study_active_tab')
+    if (saved && (VALID_TABS as readonly string[]).includes(saved)) {
+      return saved as AppTab
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'dashboard'
+}
+
+function readStoredFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === 'true'
+  } catch {
+    return false
+  }
+}
+
+let videoPlayKey = 0
+let noticeTimer: number | null = null
+
+interface UIState {
+  activeTab: AppTab
+  videoPlayRequest: VideoPlayRequest | null
+  isHollowMode: boolean
+  isLyricsOpen: boolean
+  isOnboardingOpen: boolean
+  isSwitchFlashing: boolean
+  isThemeModalOpen: boolean
+  isSubjectModalOpen: boolean
+  isSoundSettingsOpen: boolean
+  appNotice: AppNotice | null
+
+  setActiveTab: (tab: AppTab) => void
+  setVideoPlayRequest: (request: VideoPlayRequest | null) => void
+  openVideoPlay: (track: OnlineMusicTrack) => void
+  setIsHollowMode: (value: boolean) => void
+  setIsLyricsOpen: (value: boolean) => void
+  setIsOnboardingOpen: (value: boolean) => void
+  setIsSwitchFlashing: (value: boolean) => void
+  setIsThemeModalOpen: (value: boolean) => void
+  setIsSubjectModalOpen: (value: boolean) => void
+  setIsSoundSettingsOpen: (value: boolean) => void
+  setAppNotice: (notice: AppNotice | null) => void
+  showNotice: (text: string, tone?: AppNotice['tone']) => void
+}
+
+export const useUIStore = create<UIState>((set) => ({
+  activeTab: readSavedTab(),
+  videoPlayRequest: null,
+  isHollowMode: readStoredFlag('study_hollow_mode'),
+  isLyricsOpen: readStoredFlag('music_lyrics_open'),
+  isOnboardingOpen: false,
+  isSwitchFlashing: false,
+  isThemeModalOpen: false,
+  isSubjectModalOpen: false,
+  isSoundSettingsOpen: false,
+  appNotice: null,
+
+  setActiveTab: (tab) => set({ activeTab: tab }),
+  setVideoPlayRequest: (request) => set({ videoPlayRequest: request }),
+  openVideoPlay: (track) => {
+    videoPlayKey += 1
+    set({
+      videoPlayRequest: { key: videoPlayKey, track },
+      activeTab: 'videoplay'
+    })
+  },
+  setIsHollowMode: (value) => set({ isHollowMode: value }),
+  setIsLyricsOpen: (value) => set({ isLyricsOpen: value }),
+  setIsOnboardingOpen: (value) => set({ isOnboardingOpen: value }),
+  setIsSwitchFlashing: (value) => set({ isSwitchFlashing: value }),
+  setIsThemeModalOpen: (value) => set({ isThemeModalOpen: value }),
+  setIsSubjectModalOpen: (value) => set({ isSubjectModalOpen: value }),
+  setIsSoundSettingsOpen: (value) => set({ isSoundSettingsOpen: value }),
+  setAppNotice: (notice) => set({ appNotice: notice }),
+  showNotice: (text, tone = 'info') => {
+    if (noticeTimer !== null) window.clearTimeout(noticeTimer)
+    set({ appNotice: { text, tone } })
+    noticeTimer = window.setTimeout(() => {
+      noticeTimer = null
+      set({ appNotice: null })
+    }, 4500)
+  }
+}))

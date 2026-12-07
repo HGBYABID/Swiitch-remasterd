@@ -171,6 +171,12 @@ export interface OnlineMusicTrack {
   viewCount?: number
 }
 
+/** Hand-off from Discover to the Video Play tab. */
+export interface VideoPlayRequest {
+  key: number
+  track: OnlineMusicTrack
+}
+
 export interface OfflineMediaItem {
   id: string
   name: string
