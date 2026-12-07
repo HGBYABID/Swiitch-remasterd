@@ -19,7 +19,7 @@ What you expected to happen instead.
 ## Environment
 - OS: (e.g. Ubuntu 24.04, Fedora 41, Windows 11, macOS 15)
 - Install Method: (`.deb` / `.rpm` / `.AppImage` / built from source)
-- App Version: (e.g. `v1.0.0`)
+- App Version: (e.g. `v1.1.0`)
 
 ## Screenshots / Logs
 Attach screenshots or terminal errors if applicable.

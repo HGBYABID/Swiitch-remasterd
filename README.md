@@ -23,9 +23,12 @@ Switch combines structured focus timers, task/goal scheduling, a growing Focus F
 - Start with 5 starter species (`Sakura`, `Evergreen Pine`, `Golden Oak`, `Zen Bonsai`, `Glowing Willow`) and unlock rare species (`Crimson Maple` at 5h, `Frost Cedar` at 15h, `Spirit Tree` at 30h) while advancing through Forest Ranks up to **Mythic Canopy**.
 - Filter your grove by subject or enable **Strict Focus Stakes** so abandoning a sprint after 60+ seconds plants a withered tree instead of a healthy one.
 
-### Offline Ambience Mixer, Music Studio & Cinema
+### Offline Ambience Mixer, Music Studio, Video Play & Cinema
 - **Sound & EQ** includes a multi-band equalizer plus an **Ambience** tab powered by an offline Web Audio synthesizer (`Brown Noise`, `Soft Air (Pink)`, `Gentle Rain`, `Warm Hearth`, and `40Hz Binaural`) with quick presets (`Rainy Study`, `Deep Brown + 40Hz`, `Cozy Hearth`).
-- **Library**, **Remix Lab**, **Discover**, and **Cinema** let you play local audio, adjust speed/pitch/reverb, view synced lyrics, and focus inside a looping video backdrop with an integrated inline Ambience mixer.
+- **Library**, **Remix Lab**, **Discover**, **Video Play**, and **Cinema** let you play local audio, adjust speed/pitch/reverb, watch/download synced videos in-app, view synced lyrics, and focus inside a looping video backdrop with an integrated inline Ambience mixer.
+
+### Embedded AI Workspace
+- **AI Workspace** hosts **Qwen** and **DeepSeek** side by side inside isolated HTTPS-only child webviews with a shared prompt bar, keeping your web sign-in session local to the desktop app.
 
 ### Streaks, Shields & Analytics
 - **Streak Protection**: Earn a Streak Shield every 7 active study days (up to 3 stored) to guard missed days, plus configure planned **Rest Days** (`Sun`–`Sat`) that preserve your streak without consuming a shield.
@@ -40,24 +43,48 @@ Switch combines structured focus timers, task/goal scheduling, a growing Focus F
 
 ## Download & Install
 
-### Option 1: Download Prebuilt Desktop Installers (Linux)
+### Option 1: One-Click Browser Download (Linux)
 
-Go to the [**GitHub Releases**](https://github.com/HGBYABID/Swiitch-remasterd/releases) page and download the installer matching your Linux distribution from the latest release (`v1.0.0`):
+Click a link below to download the latest installer directly in your web browser (auto-updated from `main`), or browse all versions on [**GitHub Releases**](https://github.com/HGBYABID/Swiitch-remasterd/releases):
+
+| Format | Best for | Direct Download |
+| --- | --- | --- |
+| **AppImage** (Portable Executable) | Any Linux distribution | [**Download `Switch-linux-x86_64.AppImage`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-linux-x86_64.AppImage) |
+| **`.deb` Package** | Ubuntu, Debian, Linux Mint, Pop!_OS | [**Download `Switch-linux-amd64.deb`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-linux-amd64.deb) |
+| **`.rpm` Package** | Fedora, RHEL, openSUSE | [**Download `Switch-linux-x86_64.rpm`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-linux-x86_64.rpm) |
+
+#### Run from your Desktop (No Terminal Needed)
+
+- **Universal Linux (`AppImage`)**
+  1. Click [**Download `Switch-linux-x86_64.AppImage`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-linux-x86_64.AppImage) in your browser (`Downloads` folder).
+  2. Open your file manager, right-click `Switch-linux-x86_64.AppImage` → **Properties** → **Permissions**, and enable **Allow executing file as program** (or **Executable as Program**).
+  3. Double-click `Switch-linux-x86_64.AppImage` to run Switch.
+  > **Note for Ubuntu 22.04+ / 24.04+:** Linux browsers download files without execute permission, and AppImages require FUSE (`libfuse2` / `libfuse2t64`). If double-clicking does not open the app, install the `.deb` package instead or run `./Switch-linux-x86_64.AppImage --appimage-extract-and-run` once in terminal.
 
 - **Ubuntu / Debian / Linux Mint (`.deb`)**
-  ```bash
-  sudo apt install ./Switch_1.0.0_amd64.deb
-  ```
+  1. Click [**Download `Switch-linux-amd64.deb`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-linux-amd64.deb) in your browser.
+  2. Double-click the downloaded `.deb` file (or right-click → **Open With Software Install / App Center**) and click **Install**. Switch will appear in your application launcher.
+
 - **Fedora / RHEL / openSUSE (`.rpm`)**
-  ```bash
-  sudo dnf install ./Switch-1.0.0-1.x86_64.rpm
-  ```
-- **Universal Linux (`AppImage`)**
-  ```bash
-  chmod +x Switch_1.0.0_amd64.AppImage
-  ./Switch_1.0.0_amd64.AppImage
-  ```
-  > If AppImage complains about FUSE on newer Ubuntu releases, make sure `libfuse2` is installed or run with `--appimage-extract-and-run`.
+  1. Click [**Download `Switch-linux-x86_64.rpm`**](https://github.com/HGBYABID/Swiitch-remasterd/releases/latest/download/Switch-linux-x86_64.rpm) in your browser.
+  2. Double-click the downloaded `.rpm` file to open your graphical software installer and click **Install**.
+
+<details>
+<summary>Prefer terminal commands?</summary>
+
+```bash
+# Universal Linux (AppImage)
+chmod +x ~/Downloads/Switch-linux-x86_64.AppImage
+~/Downloads/Switch-linux-x86_64.AppImage
+
+# Ubuntu / Debian / Linux Mint (.deb)
+sudo apt install ~/Downloads/Switch-linux-amd64.deb
+
+# Fedora / RHEL / openSUSE (.rpm)
+sudo dnf install ~/Downloads/Switch-linux-x86_64.rpm
+```
+
+</details>
 
 ### Option 2: Build from Source (Linux, Windows & macOS)
 
@@ -92,7 +119,7 @@ pnpm tauri build
    - Set your daily study goal (`1h`–`8h`) and optionally edit it anytime in **Preferences**.
 
 2. **Navigating the Workspace**
-   - Use the left sidebar to jump between **Overview**, **Pomodoro**, **Stopwatch**, **Countdown**, **Forest**, **Tasks**, **Goals**, **Mind Maps**, **Analytics**, **Library**, **Remix Lab**, **Cinema**, **Discover**, and **Calculator**.
+   - Use the left sidebar to jump between **Overview**, **Pomodoro**, **Stopwatch**, **Countdown**, **Forest**, **Tasks**, **Goals**, **Mind Maps**, **Analytics**, **Library**, **Remix Lab**, **Cinema**, **Discover**, **Video Play**, **AI Workspace**, and **Calculator**.
    - Click the active subject tag in the top bar (or **Subjects** in the sidebar) to add subjects and switch your current study category.
 
 3. **Running Focused Study Sessions**

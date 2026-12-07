@@ -1,0 +1,191 @@
+name: Build and Release Linux Installers
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:22.04
+
+    steps:
+      - name: Install system and Tauri dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential \
+            ca-certificates \
+            curl \
+            file \
+            git \
+            libayatana-appindicator3-dev \
+            libfuse2 \
+            libglib2.0-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            patchelf \
+            pkg-config \
+            wget \
+            xdg-utils \
+            xz-utils \
+            zstd
+          rm -rf /var/lib/apt/lists/*
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Tauri Linux bundles
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          NO_STRIP: "1"
+        run: pnpm tauri build
+
+      - name: Stage release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+
+          appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)"
+          deb="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' | head -n 1)"
+          rpm="$(find src-tauri/target/release/bundle/rpm -maxdepth 1 -name '*.rpm' | head -n 1)"
+
+          if [[ -z "$appimage" || -z "$deb" || -z "$rpm" ]]; then
+            echo "Missing expected Linux bundle outputs" >&2
+            exit 1
+          fi
+
+          cp "$appimage" release-assets/Switch-linux-x86_64.AppImage
+          chmod +x release-assets/Switch-linux-x86_64.AppImage
+          cp "$deb" release-assets/Switch-linux-amd64.deb
+          cp "$rpm" release-assets/Switch-linux-x86_64.rpm
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            cp "$appimage" "release-assets/$(basename "$appimage")"
+            cp "$deb" "release-assets/$(basename "$deb")"
+            cp "$rpm" "release-assets/$(basename "$rpm")"
+          fi
+
+          (
+            cd release-assets
+            sha256sum * > SHA256SUMS.txt
+          )
+          ls -lh release-assets
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release-assets
+          path: release-assets/*
+
+  publish-release:
+    needs: build-linux
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
+
+      - name: Download built release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-release-assets
+          path: release-assets
+
+      - name: Publish or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          short_sha="$(git rev-parse --short HEAD)"
+          recent_commits="$(git log -n 8 --pretty=format:'- `%h` %s')"
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF_NAME}"
+            title="Switch ${tag}"
+            summary="Versioned desktop release built from \`${short_sha}\`."
+          else
+            tag="latest"
+            title="Switch — Latest Main Build (${short_sha})"
+            summary="Rolling Linux release automatically built from \`main\` commit \`${short_sha}\`."
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -fa "${tag}" -m "Latest main build (${short_sha})"
+            git push -f origin "refs/tags/${tag}"
+          fi
+
+          cat > release-notes.md <<EOF
+          ## ${title}
+
+          ${summary}
+
+          ### Direct Browser Downloads (Linux x86_64)
+
+          - **AppImage (Portable Executable):** [Switch-linux-x86_64.AppImage](https://github.com/${{ github.repository }}/releases/download/${tag}/Switch-linux-x86_64.AppImage)
+          - **Debian / Ubuntu / Mint (\`.deb\`):** [Switch-linux-amd64.deb](https://github.com/${{ github.repository }}/releases/download/${tag}/Switch-linux-amd64.deb)
+          - **Fedora / RHEL / openSUSE (\`.rpm\`):** [Switch-linux-x86_64.rpm](https://github.com/${{ github.repository }}/releases/download/${tag}/Switch-linux-x86_64.rpm)
+
+          ### How to Run from Your Browser (No Terminal Needed)
+
+          - **AppImage:** Download \`Switch-linux-x86_64.AppImage\`, open your file manager, right-click the file -> **Properties** -> **Permissions** -> enable **Allow executing file as program** (or **Executable as Program**), then double-click to launch.
+          - **\`.deb\` / \`.rpm\`:** Download the package and double-click it to install via your desktop Software / App Center.
+
+          ### Recent Changes
+          ${recent_commits}
+          EOF
+
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            gh release upload "${tag}" release-assets/* --clobber
+            if [[ "${tag}" == "latest" ]] || ! gh release view latest >/dev/null 2>&1; then
+              gh release edit "${tag}" --title "${title}" --notes-file release-notes.md --latest
+            else
+              gh release edit "${tag}" --title "${title}" --notes-file release-notes.md
+            fi
+          else
+            if [[ "${tag}" == "latest" ]] || ! gh release view latest >/dev/null 2>&1; then
+              gh release create "${tag}" release-assets/* --title "${title}" --notes-file release-notes.md --latest
+            else
+              gh release create "${tag}" release-assets/* --title "${title}" --notes-file release-notes.md --latest=false
+            fi
+          fi
