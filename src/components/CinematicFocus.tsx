@@ -3,14 +3,13 @@ import { attachMseStream } from '../utils/mseVideoStreamer'
 import {
   AmbientChannelId,
   AmbientSoundPreferences,
-  GoalItem,
-  Subject,
   PlantedTree,
-  SongItem,
-  TaskItem,
   VideoItem
 } from '../types'
-import { DEFAULT_AMBIENT_PREFERENCES } from '../themes'
+import { useMusicStore } from '../store/useMusicStore'
+import { useStudyStore } from '../store/useStudyStore'
+import { useTimerStore } from '../store/useTimerStore'
+import { useUIStore } from '../store/useUIStore'
 import { AMBIENT_CHANNELS } from '../utils/ambientSoundscapes'
 import { TREE_CATALOG, isTreeUnlocked } from '../utils/forestMilestones'
 import { FocusTargetSelector } from './FocusTargetSelector'
@@ -38,54 +37,22 @@ import {
 } from './Icons'
 
 interface CinematicFocusProps {
-  selectedSubject: Subject | null
-  subjects: Subject[]
-  onSelectSubject: (subjectId: string) => void
-  onOpenSubjectManager: () => void
-
-  // Central Persistent Stopwatch Props
-  swElapsedMs: number
-  swIsRunning: boolean
-  swLaps: Array<{ index: number; time: number; splitTime: number }>
+  // Timer actions (owned by useTimers in App)
   onToggleSw: () => void
   onResetSw: () => void
   onLapSw: () => void
   onSaveSw: () => void
-
-  // Central Persistent Pomodoro Props
-  pomoTimeLeft: number
-  pomoIsRunning: boolean
-  pomoMode: 'focus' | 'shortBreak' | 'longBreak'
-  pomoFocusMinutes: number
-  pomoShortBreakMinutes?: number
-  pomoLongBreakMinutes?: number
-  pomoCycleCount: number
-  pomoSelectedTree: PlantedTree['species']
   onTogglePomo: () => void
   onResetPomo: () => void
   onSkipPomo: () => void
   onSetPomoMode: (mode: 'focus' | 'shortBreak' | 'longBreak') => void
   onSetPomoFocusMinutes: (mins: number) => void
   onSetPomoTree: (species: PlantedTree['species']) => void
-
-  // Central Persistent Countdown Props
-  cdSecondsRemaining: number
-  cdIsRunning: boolean
-  cdInitialMinutes: number
   onToggleCd: () => void
   onResetCd: () => void
   onSetCdMinutes: (mins: number) => void
 
-  // Audio Studio Songs & Player Props
-  songs?: SongItem[]
-  currentSong?: SongItem | null
-  isPlayingSong?: boolean
-  songCurrentTime?: number
-  songDuration?: number
-  songVolume?: number
-  isSongMuted?: boolean
-  songLoopMode?: 'none' | 'all' | 'one'
-  isSongShuffle?: boolean
+  // Music transport (owned by useAudioEngine in App)
   onTogglePlaySong?: () => void
   onPlayNextSong?: () => void
   onPlayPrevSong?: () => void
@@ -93,25 +60,14 @@ interface CinematicFocusProps {
   onSongVolumeChange?: (vol: number) => void
   onToggleSongMute?: () => void
   onCycleSongLoop?: () => void
-  onToggleSongShuffle?: () => void
   onSelectSongIndex?: (index: number) => void
-  onToggleLyrics?: () => void
-  isLyricsOpen?: boolean
-  onOpenSoundSettings?: () => void
 
-  // Phase 2 Synergy: Tasks/Goals, Ambient Soundscapes, Milestones & Strict Focus
-  tasks?: TaskItem[]
-  goals?: GoalItem[]
-  activeTaskId?: string
-  activeGoalId?: string
-  onSelectTask?: (taskId: string) => void
-  onSelectGoal?: (goalId: string) => void
-  ambientPreferences?: AmbientSoundPreferences
+  // Study actions
   onChangeAmbientPreferences?: (prefs: AmbientSoundPreferences) => void
-  totalStudyMinutes?: number
-  strictFocusMode?: boolean
-  onToggleStrictFocus?: (enabled: boolean) => void
-  onAbandonStrictSession?: (elapsedMinutes: number, treeSpecies: PlantedTree['species']) => void
+  onAbandonStrictSession?: (
+    elapsedMinutes: number,
+    treeSpecies: PlantedTree['species']
+  ) => void
 }
 
 type ActiveTimerView = 'pomodoro' | 'stopwatch' | 'countdown'
@@ -133,47 +89,19 @@ const PRESET_LOOPS: VideoPreset[] = [
 ]
 
 export function CinematicFocus({
-  selectedSubject,
-  subjects,
-  onSelectSubject,
-  onOpenSubjectManager,
-  swElapsedMs,
-  swIsRunning,
-  swLaps,
   onToggleSw,
   onResetSw,
   onLapSw,
   onSaveSw,
-  pomoTimeLeft,
-  pomoIsRunning,
-  pomoMode,
-  pomoFocusMinutes,
-  pomoShortBreakMinutes = 5,
-  pomoLongBreakMinutes = 15,
-  pomoCycleCount,
-  pomoSelectedTree,
   onTogglePomo,
   onResetPomo,
   onSkipPomo,
   onSetPomoMode,
   onSetPomoFocusMinutes,
   onSetPomoTree,
-  cdSecondsRemaining,
-  cdIsRunning,
-  cdInitialMinutes,
   onToggleCd,
   onResetCd,
   onSetCdMinutes,
-
-  songs = [],
-  currentSong = null,
-  isPlayingSong = false,
-  songCurrentTime = 0,
-  songDuration = 0,
-  songVolume = 0.75,
-  isSongMuted = false,
-  songLoopMode = 'none',
-  isSongShuffle = false,
   onTogglePlaySong,
   onPlayNextSong,
   onPlayPrevSong,
@@ -181,24 +109,87 @@ export function CinematicFocus({
   onSongVolumeChange,
   onToggleSongMute,
   onCycleSongLoop,
-  onToggleSongShuffle,
   onSelectSongIndex,
-  onToggleLyrics,
-  isLyricsOpen = false,
-  onOpenSoundSettings,
-  tasks = [],
-  goals = [],
-  activeTaskId = '',
-  activeGoalId = '',
-  onSelectTask,
-  onSelectGoal,
-  ambientPreferences = DEFAULT_AMBIENT_PREFERENCES,
   onChangeAmbientPreferences,
-  totalStudyMinutes = 0,
-  strictFocusMode = false,
-  onToggleStrictFocus,
   onAbandonStrictSession
 }: CinematicFocusProps) {
+  // ---- Store subscriptions (replace former prop drilling) ----
+  const subjects = useStudyStore((state) => state.subjects)
+  const selectedSubjectId = useStudyStore((state) => state.selectedSubjectId)
+  const onSelectSubject = useStudyStore((state) => state.setSelectedSubjectId)
+  const sessions = useStudyStore((state) => state.sessions)
+  const tasks = useStudyStore((state) => state.tasks)
+  const goals = useStudyStore((state) => state.goals)
+  const activeTaskId = useStudyStore((state) => state.activeTaskId)
+  const activeGoalId = useStudyStore((state) => state.activeGoalId)
+  const onSelectTask = useStudyStore((state) => state.setActiveTaskId)
+  const onSelectGoal = useStudyStore((state) => state.setActiveGoalId)
+  const ambientPreferences = useStudyStore(
+    (state) => state.ambientPreferences
+  )
+  const timerPreferences = useStudyStore((state) => state.timerPreferences)
+  const setTimerPreferences = useStudyStore(
+    (state) => state.setTimerPreferences
+  )
+
+  const setIsSubjectModalOpen = useUIStore(
+    (state) => state.setIsSubjectModalOpen
+  )
+  const setIsSoundSettingsOpen = useUIStore(
+    (state) => state.setIsSoundSettingsOpen
+  )
+  const isLyricsOpen = useUIStore((state) => state.isLyricsOpen)
+  const setIsLyricsOpen = useUIStore((state) => state.setIsLyricsOpen)
+
+  const swElapsedMs = useTimerStore((state) => state.swElapsedMs)
+  const swIsRunning = useTimerStore((state) => state.swIsRunning)
+  const swLaps = useTimerStore((state) => state.swLaps)
+  const pomoTimeLeft = useTimerStore((state) => state.pomoTimeLeft)
+  const pomoIsRunning = useTimerStore((state) => state.pomoIsRunning)
+  const pomoMode = useTimerStore((state) => state.pomoMode)
+  const pomoFocusMinutes = useTimerStore((state) => state.pomoFocusMinutes)
+  const pomoCycleCount = useTimerStore((state) => state.pomoCycleCount)
+  const pomoSelectedTree = useTimerStore((state) => state.pomoSelectedTree)
+  const cdSecondsRemaining = useTimerStore(
+    (state) => state.cdSecondsRemaining
+  )
+  const cdIsRunning = useTimerStore((state) => state.cdIsRunning)
+  const cdInitialMinutes = useTimerStore((state) => state.cdInitialMinutes)
+
+  const songs = useMusicStore((state) => state.songs)
+  const currentSongIndex = useMusicStore((state) => state.currentSongIndex)
+  const isPlayingSong = useMusicStore((state) => state.isPlaying)
+  const songCurrentTime = useMusicStore((state) => state.currentTime)
+  const songDuration = useMusicStore((state) => state.duration)
+  const songVolume = useMusicStore((state) => state.volume)
+  const isSongMuted = useMusicStore((state) => state.isMuted)
+  const songLoopMode = useMusicStore((state) => state.loopMode)
+  const isSongShuffle = useMusicStore((state) => state.isShuffle)
+  const setIsShuffle = useMusicStore((state) => state.setIsShuffle)
+
+  const selectedSubject =
+    subjects.find((subject) => subject.id === selectedSubjectId) ||
+    subjects[0] ||
+    null
+  const currentSong =
+    currentSongIndex >= 0 && currentSongIndex < songs.length
+      ? songs[currentSongIndex]
+      : null
+  const pomoShortBreakMinutes = timerPreferences.shortBreakMinutes
+  const pomoLongBreakMinutes = timerPreferences.longBreakMinutes
+  const totalStudyMinutes = sessions.reduce(
+    (acc, session) => acc + session.durationMinutes,
+    0
+  )
+  const strictFocusMode = Boolean(timerPreferences.strictFocusMode)
+
+  const onOpenSubjectManager = () => setIsSubjectModalOpen(true)
+  const onToggleLyrics = () => setIsLyricsOpen(!isLyricsOpen)
+  const onOpenSoundSettings = () => setIsSoundSettingsOpen(true)
+  const onToggleSongShuffle = () => setIsShuffle(!isSongShuffle)
+  const onToggleStrictFocus = (enabled: boolean) =>
+    setTimerPreferences((prev) => ({ ...prev, strictFocusMode: enabled }))
+
   const [activeTimerMode, setActiveTimerMode] = useState<ActiveTimerView>('pomodoro')
 
   const [isOverlayHidden, setIsOverlayHidden] = useState<boolean>(() => {

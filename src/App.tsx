@@ -170,12 +170,8 @@ export default function App() {
 
   const isPlaying = useMusicStore((state) => state.isPlaying);
   const currentTime = useMusicStore((state) => state.currentTime);
-  const duration = useMusicStore((state) => state.duration);
   const volume = useMusicStore((state) => state.volume);
-  const isMuted = useMusicStore((state) => state.isMuted);
   const loopMode = useMusicStore((state) => state.loopMode);
-  const isShuffle = useMusicStore((state) => state.isShuffle);
-  const setIsShuffle = useMusicStore((state) => state.setIsShuffle);
   const playbackRate = useMusicStore((state) => state.playbackRate);
   const setPlaybackRate = useMusicStore((state) => state.setPlaybackRate);
   const preservesPitch = useMusicStore((state) => state.preservesPitch);
@@ -984,46 +980,19 @@ export default function App() {
 
           {activeTab === "cinematic" && (
             <CinematicFocus
-              selectedSubject={currentSubject}
-              subjects={subjects}
-              onSelectSubject={(id) => setSelectedSubjectId(id)}
-              onOpenSubjectManager={() => setIsSubjectModalOpen(true)}
-              swElapsedMs={swElapsedMs}
-              swIsRunning={swIsRunning}
-              swLaps={swLaps}
               onToggleSw={toggleSw}
               onResetSw={resetSw}
               onLapSw={lapSw}
               onSaveSw={saveSw}
-              pomoTimeLeft={pomoTimeLeft}
-              pomoIsRunning={pomoIsRunning}
-              pomoMode={pomoMode}
-              pomoFocusMinutes={pomoFocusMinutes}
-              pomoShortBreakMinutes={timerPreferences.shortBreakMinutes}
-              pomoLongBreakMinutes={timerPreferences.longBreakMinutes}
-              pomoCycleCount={pomoCycleCount}
-              pomoSelectedTree={pomoSelectedTree}
               onTogglePomo={togglePomo}
               onResetPomo={resetPomo}
               onSkipPomo={skipPomo}
               onSetPomoMode={handleSwitchPomoMode}
               onSetPomoFocusMinutes={handleChangePomoFocusMinutes}
               onSetPomoTree={(species) => setPomoSelectedTree(species)}
-              cdSecondsRemaining={cdSecondsRemaining}
-              cdIsRunning={cdIsRunning}
-              cdInitialMinutes={cdInitialMinutes}
               onToggleCd={toggleCd}
               onResetCd={resetCd}
               onSetCdMinutes={handleSelectCdPreset}
-              songs={songs}
-              currentSong={currentSong}
-              isPlayingSong={isPlaying}
-              songCurrentTime={currentTime}
-              songDuration={duration}
-              songVolume={volume}
-              isSongMuted={isMuted}
-              songLoopMode={loopMode}
-              isSongShuffle={isShuffle}
               onTogglePlaySong={togglePlayPause}
               onPlayNextSong={playNextTrack}
               onPlayPrevSong={playPrevTrack}
@@ -1031,27 +1000,8 @@ export default function App() {
               onSongVolumeChange={handleVolumeChange}
               onToggleSongMute={toggleMute}
               onCycleSongLoop={cycleLoopMode}
-              onToggleSongShuffle={() => setIsShuffle(!isShuffle)}
               onSelectSongIndex={playSongAtIndex}
-              onToggleLyrics={() => setIsLyricsOpen(!isLyricsOpen)}
-              isLyricsOpen={isLyricsOpen}
-              onOpenSoundSettings={() => setIsSoundSettingsOpen(true)}
-              tasks={tasks}
-              goals={goals}
-              activeTaskId={activeTaskId}
-              activeGoalId={activeGoalId}
-              onSelectTask={setActiveTaskId}
-              onSelectGoal={setActiveGoalId}
-              ambientPreferences={ambientPreferences}
               onChangeAmbientPreferences={handleChangeAmbientPreferences}
-              totalStudyMinutes={totalStudyMinutes}
-              strictFocusMode={Boolean(timerPreferences.strictFocusMode)}
-              onToggleStrictFocus={(enabled) =>
-                setTimerPreferences((prev) => ({
-                  ...prev,
-                  strictFocusMode: enabled,
-                }))
-              }
               onAbandonStrictSession={handleAbandonStrictSession}
             />
           )}
