@@ -32,6 +32,7 @@ import { LyricsPanel } from "./components/LyricsPanel";
 import { GoalManager } from "./components/GoalManager";
 import { NamidaPlayer } from "./components/NamidaPlayer";
 import { VideoPlay } from "./components/VideoPlay";
+import { AITab } from "./components/AITab";
 import { Sidebar } from "./components/Sidebar";
 import { MusicLibrary } from "./components/MusicLibrary";
 import { BottomPlayer } from "./components/BottomPlayer";
@@ -783,7 +784,7 @@ export default function App() {
         />
 
         <main
-          className={`startup-workspace-scroll ${activeTab === "cinematic" ? "cinematic-active-mode" : ""}`}
+          className={`startup-workspace-scroll ${activeTab === "cinematic" ? "cinematic-active-mode" : ""} ${activeTab === "ai" ? "ai-active-mode" : ""}`}
         >
           {activeTab === "dashboard" && (
             <Dashboard
@@ -1042,6 +1043,8 @@ export default function App() {
               isHollowMode={isHollowMode}
             />
           )}
+
+          {activeTab === "ai" && <AITab />}
 
           {activeTab === "videoplay" && (
             <VideoPlay

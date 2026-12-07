@@ -19,7 +19,8 @@ const TAB_TITLES: Record<string, string> = {
   videoplay: 'Video Play',
   remix: 'Remix Lab',
   cinematic: 'Cinema',
-  calculator: 'Calculator'
+  calculator: 'Calculator',
+  ai: 'AI Workspace'
 }
 
 interface TopBarProps {

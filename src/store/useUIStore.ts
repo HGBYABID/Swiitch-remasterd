@@ -28,7 +28,8 @@ const VALID_TABS: readonly AppTab[] = [
   'videoplay',
   'remix',
   'cinematic',
-  'calculator'
+  'calculator',
+  'ai'
 ]
 
 function readSavedTab(): AppTab {

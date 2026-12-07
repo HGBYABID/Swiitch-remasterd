@@ -2,6 +2,7 @@ import { useMusicStore } from '../store/useMusicStore'
 import { useStudyStore } from '../store/useStudyStore'
 import { useUIStore } from '../store/useUIStore'
 import {
+  AIIcon,
   BookOpenIcon,
   CalculatorIcon,
   ChartPieIcon,
@@ -226,6 +227,16 @@ export function Sidebar() {
         </button>
 
         <span className="sidebar-group-title sidebar-group-spaced">Tools</span>
+
+        <button
+          type="button"
+          className={`sidebar-nav-item ${activeTab === 'ai' ? 'active' : ''}`}
+          onClick={() => setActiveTab('ai')}
+          title="Qwen and DeepSeek side by side"
+        >
+          <AIIcon size={16} />
+          <span className="nav-label-text">AI Workspace</span>
+        </button>
 
         <button
           type="button"

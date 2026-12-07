@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 use tauri::http::{Response, StatusCode};
 use tauri::Manager;
 
+mod ai_webviews;
 mod security;
 
 pub struct MediaServerState {
@@ -2404,6 +2405,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(move |app| {
             app.manage(MediaServerState { port: media_port });
+            app.manage(ai_webviews::AiPaneManager::default());
             Ok(())
         })
         // Keep legacy media:// handler as fallback for any persisted URLs
@@ -2543,7 +2545,11 @@ pub fn run() {
             search_youtube,
             resolve_youtube_stream,
             download_youtube_audio,
-            download_youtube_video
+            download_youtube_video,
+            ai_webviews::ai_pane_sync,
+            ai_webviews::ai_pane_reload,
+            ai_webviews::ai_pane_clear_session,
+            ai_webviews::ai_pane_fill_prompt
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

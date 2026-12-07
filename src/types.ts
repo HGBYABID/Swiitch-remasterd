@@ -150,6 +150,7 @@ export type AppTab =
   | 'remix'
   | 'cinematic'
   | 'calculator'
+  | 'ai'
 
 export type MusicSearchSource = 'all' | 'itunes' | 'archive' | 'youtube'
 export type MusicSearchProvider = Exclude<MusicSearchSource, 'all'>
