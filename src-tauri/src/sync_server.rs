@@ -37,7 +37,11 @@ use crate::security;
 
 const DEFAULT_SYNC_PORT: u16 = 8787;
 const MAX_CHANGES_PER_SYNC: usize = 5_000;
-const MAX_ENTITY_ID_LEN: usize = 200;
+// Song-play IDs are base64-encoded file paths, so they easily exceed a
+// path-length cap once non-ASCII titles are included. Linux paths can reach
+// PATH_MAX (4096 bytes), which base64 expands to ~5464 characters. Keep a
+// generous but still bounded limit so one long song path cannot block a batch.
+const MAX_ENTITY_ID_LEN: usize = 8_192;
 const MAX_PAYLOAD_JSON_BYTES: usize = 512 * 1024;
 const ALLOWED_KINDS: &[&str] = &[
     "subject",
@@ -114,6 +118,10 @@ pub struct SyncResponse {
     pub current_rev: u64,
     pub server_time: i64,
     pub changes: Vec<SyncChangeRecord>,
+    /// True when the client's `last_pulled_rev` is ahead of the vault before
+    /// applying this request. That means the vault was replaced or reset and
+    /// the client must re-upload its full snapshot instead of trusting deltas.
+    pub vault_reset: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -573,6 +581,12 @@ pub fn merge_sync_request(
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(0);
 
+    // A client rev ahead of the vault can only mean the vault was reset,
+    // replaced, or restored from an older backup. Those clients must push a
+    // full snapshot; deltas from the new vault would otherwise leave the
+    // desktop/phone silently out of date while still reporting success.
+    let vault_reset = req.last_pulled_rev > current_rev;
+
     let mut mutated = false;
 
     for change in req.changes {
@@ -580,7 +594,12 @@ pub fn merge_sync_request(
             return Err(format!("unsupported sync kind: {}", change.kind));
         }
         if change.id.trim().is_empty() || change.id.len() > MAX_ENTITY_ID_LEN {
-            return Err("invalid sync entity id".to_string());
+            return Err(format!(
+                "invalid sync entity id for {} (length {}, max {})",
+                change.kind,
+                change.id.len(),
+                MAX_ENTITY_ID_LEN
+            ));
         }
 
         let incoming_at = change.deleted_at.unwrap_or(0).max(change.updated_at);
@@ -704,6 +723,7 @@ pub fn merge_sync_request(
             current_rev,
             server_time: now_millis(),
             changes: changes_out,
+            vault_reset,
         },
         mutated,
     ))
@@ -1675,6 +1695,107 @@ mod tests {
         .unwrap();
         assert!(mutated4);
         assert_eq!(res4.changes[0].deleted_at, Some(3000));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn accepts_long_song_play_ids_but_still_rejects_oversized_ones() {
+        let dir = temp_vault_dir("long_song_id");
+        let long_id = format!("song_{}", "a".repeat(300));
+
+        let (resp, mutated) = merge_sync_request(
+            &dir,
+            "local",
+            SyncRequest {
+                last_pulled_rev: 0,
+                changes: vec![SyncChangeRecord {
+                    kind: "songPlay".into(),
+                    id: long_id.clone(),
+                    updated_at: 1000,
+                    deleted_at: None,
+                    origin_device_id: Some("pc_1".into()),
+                    rev: None,
+                    payload: serde_json::json!({ "songId": long_id, "playCount": 1 }),
+                }],
+            },
+        )
+        .unwrap();
+        assert!(mutated);
+        assert_eq!(resp.current_rev, 1);
+        assert_eq!(resp.changes.len(), 1);
+        assert_eq!(resp.changes[0].id, long_id);
+
+        let oversized = "x".repeat(MAX_ENTITY_ID_LEN + 1);
+        let err = merge_sync_request(
+            &dir,
+            "local",
+            SyncRequest {
+                last_pulled_rev: 1,
+                changes: vec![SyncChangeRecord {
+                    kind: "songPlay".into(),
+                    id: oversized,
+                    updated_at: 2000,
+                    deleted_at: None,
+                    origin_device_id: Some("pc_1".into()),
+                    rev: None,
+                    payload: serde_json::json!({ "playCount": 1 }),
+                }],
+            },
+        )
+        .unwrap_err();
+        assert!(err.contains("invalid sync entity id"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn flags_clients_ahead_of_a_reset_vault() {
+        let dir = temp_vault_dir("vault_reset");
+        let (first, mutated) = merge_sync_request(
+            &dir,
+            "local",
+            SyncRequest {
+                last_pulled_rev: 0,
+                changes: vec![SyncChangeRecord {
+                    kind: "subject".into(),
+                    id: "s1".into(),
+                    updated_at: 1000,
+                    deleted_at: None,
+                    origin_device_id: Some("pc_1".into()),
+                    rev: None,
+                    payload: serde_json::json!({ "id": "s1", "name": "Physics" }),
+                }],
+            },
+        )
+        .unwrap();
+        assert!(mutated);
+        assert_eq!(first.current_rev, 1);
+        assert!(!first.vault_reset);
+
+        let (stale, mutated) = merge_sync_request(
+            &dir,
+            "local",
+            SyncRequest {
+                last_pulled_rev: 50,
+                changes: vec![],
+            },
+        )
+        .unwrap();
+        assert!(!mutated);
+        assert_eq!(stale.current_rev, 1);
+        assert!(stale.vault_reset);
+
+        let (current, _) = merge_sync_request(
+            &dir,
+            "local",
+            SyncRequest {
+                last_pulled_rev: 1,
+                changes: vec![],
+            },
+        )
+        .unwrap();
+        assert!(!current.vault_reset);
 
         let _ = fs::remove_dir_all(&dir);
     }

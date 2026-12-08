@@ -432,4 +432,6 @@ export interface SyncResponse {
   currentRev: number
   serverTime: number
   changes: SyncChangeRecord[]
+  /** Server vault was reset/replaced since this client last synced. */
+  vaultReset?: boolean
 }

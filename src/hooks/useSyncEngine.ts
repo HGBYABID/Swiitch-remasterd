@@ -70,8 +70,8 @@ async function runDesktopVaultSync(forceFull = false): Promise<boolean> {
   const cfg = study.syncConfig
   const snapshot = currentSnapshotFromStore()
   const pending = await getPendingMutations()
-  const isInitial = forceFull || cfg.lastPulledRev === 0
-  const changes: SyncChangeRecord[] = isInitial
+  let isInitial = forceFull || cfg.lastPulledRev === 0
+  let changes: SyncChangeRecord[] = isInitial
     ? buildFullSyncChanges(snapshot)
     : pending
 
@@ -79,12 +79,23 @@ async function runDesktopVaultSync(forceFull = false): Promise<boolean> {
   study.setLastSyncError(null)
 
   try {
-    const resp = await invoke<SyncResponse>('sync_desktop_with_vault', {
+    let resp = await invoke<SyncResponse>('sync_desktop_with_vault', {
       request: {
         lastPulledRev: isInitial ? 0 : cfg.lastPulledRev,
         changes
       }
     })
+
+    if (!isInitial && resp.vaultReset) {
+      // The vault was reset, replaced, or restored from an older backup.
+      // Re-upload the full workspace instead of accepting a delta that would
+      // leave this PC silently out of date while still reporting "Synced".
+      isInitial = true
+      changes = buildFullSyncChanges(currentSnapshotFromStore())
+      resp = await invoke<SyncResponse>('sync_desktop_with_vault', {
+        request: { lastPulledRev: 0, changes }
+      })
+    }
 
     const merged = applyIncomingSyncChanges(snapshot, resp.changes)
     applyMergedSnapshot(merged)
@@ -124,8 +135,8 @@ async function runRemoteHttpSync(forceFull = false): Promise<boolean> {
   const baseUrl = cfg.serverUrl.trim().replace(/\/+$/, '')
   const snapshot = currentSnapshotFromStore()
   const pending = await getPendingMutations()
-  const isInitial = forceFull || cfg.lastPulledRev === 0
-  const changes: SyncChangeRecord[] = isInitial
+  let isInitial = forceFull || cfg.lastPulledRev === 0
+  let changes: SyncChangeRecord[] = isInitial
     ? buildFullSyncChanges(snapshot)
     : pending
 
@@ -135,7 +146,10 @@ async function runRemoteHttpSync(forceFull = false): Promise<boolean> {
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), 9000)
 
-  try {
+  const postSync = async (
+    lastPulledRev: number,
+    outgoing: SyncChangeRecord[]
+  ): Promise<SyncResponse> => {
     const resp = await fetch(`${baseUrl}/api/sync`, {
       method: 'POST',
       headers: {
@@ -143,8 +157,8 @@ async function runRemoteHttpSync(forceFull = false): Promise<boolean> {
         Authorization: `Bearer ${cfg.token}`
       },
       body: JSON.stringify({
-        lastPulledRev: isInitial ? 0 : cfg.lastPulledRev,
-        changes
+        lastPulledRev,
+        changes: outgoing
       }),
       signal: controller.signal
     })
@@ -157,7 +171,20 @@ async function runRemoteHttpSync(forceFull = false): Promise<boolean> {
       throw new Error(errBody?.error || `Sync failed (${resp.status})`)
     }
 
-    const data = (await resp.json()) as SyncResponse
+    return (await resp.json()) as SyncResponse
+  }
+
+  try {
+    let data = await postSync(isInitial ? 0 : cfg.lastPulledRev, changes)
+
+    if (!isInitial && data.vaultReset) {
+      // Same reset/replacement guard as the desktop path: push a full
+      // snapshot instead of letting an empty delta wipe the illusion of sync.
+      isInitial = true
+      changes = buildFullSyncChanges(currentSnapshotFromStore())
+      data = await postSync(0, changes)
+    }
+
     const merged = applyIncomingSyncChanges(snapshot, data.changes || [])
     applyMergedSnapshot(merged)
 
@@ -263,10 +290,13 @@ export function useSyncEngine() {
       }
       useStudyStore.getState().setSyncConfig(nextCfg)
       await saveSyncConfig(nextCfg)
-      await syncNow({ forceFull: true, silent: true })
-      useUIStore
-        .getState()
-        .showNotice(`Connected to ${nextCfg.pairedHostName}`, 'success')
+      const synced = await syncNow({ forceFull: true, silent: true })
+      useUIStore.getState().showNotice(
+        synced
+          ? `Connected to ${nextCfg.pairedHostName}`
+          : `Paired with ${nextCfg.pairedHostName}, but the first sync did not finish. Check the sync status and retry.`,
+        synced ? 'success' : 'warn'
+      )
     },
     [isDesktop, syncNow]
   )
@@ -313,8 +343,13 @@ export function useSyncEngine() {
       }
       useStudyStore.getState().setSyncConfig(nextCfg)
       await saveSyncConfig(nextCfg)
-      await syncNow({ forceFull: true, silent: true })
-      useUIStore.getState().showNotice('Account connected and synced.', 'success')
+      const synced = await syncNow({ forceFull: true, silent: true })
+      useUIStore.getState().showNotice(
+        synced
+          ? 'Account connected and synced.'
+          : 'Account connected, but the first sync did not finish. Check the sync status and retry.',
+        synced ? 'success' : 'warn'
+      )
     },
     [isDesktop, syncNow]
   )

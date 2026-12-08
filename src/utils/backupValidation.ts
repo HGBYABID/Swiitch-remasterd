@@ -16,6 +16,9 @@ const MAX_DEPTH = 12
 const MAX_ARRAY_ITEMS = 20_000
 const MAX_STRING_LENGTH = 50_000
 const MAX_ID_LENGTH = 200
+// Song IDs are base64-encoded absolute file paths, so they can be much longer
+// than ordinary entity IDs. Linux PATH_MAX alone expands to ~5.5k characters.
+const MAX_SONG_ID_LENGTH = 8_192
 const BLOCKED_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 
 const ARRAY_LIMITS: Record<string, number> = {
@@ -194,8 +197,8 @@ function requireArray(value: unknown, label: string, limit: number): unknown[] {
   return value
 }
 
-function requireId(record: UnknownRecord): string {
-  const id = readString(record, 'id', MAX_ID_LENGTH, true)
+function requireId(record: UnknownRecord, maxLength = MAX_ID_LENGTH): string {
+  const id = readString(record, 'id', maxLength, true)
   if (!id) throw new BackupValidationError('An entry is missing its ID.')
   return id
 }
@@ -328,7 +331,7 @@ function validateMindMaps(items: unknown[]): UnknownRecord[] {
 function validateSongPlayRecords(items: unknown[]): UnknownRecord[] {
   return items.map((item, index) => {
     const record = requireRecord(item, `Play record ${index + 1}`)
-    readString(record, 'songId', MAX_ID_LENGTH, true)
+    readString(record, 'songId', MAX_SONG_ID_LENGTH, true)
     readString(record, 'title', 500, true)
     readString(record, 'artist', 500, true)
     readNumber(record, 'playCount', { required: true, min: 0, max: 1e9 })
@@ -465,8 +468,8 @@ function validateTombstones(items: unknown[]): UnknownRecord[] {
   ] as const
   return items.map((item, index) => {
     const record = requireRecord(item, `Tombstone ${index + 1}`)
-    readEnum(record, 'kind', kinds, true)
-    requireId(record)
+    const kind = readEnum(record, 'kind', kinds, true)
+    requireId(record, kind === 'songPlay' ? MAX_SONG_ID_LENGTH : MAX_ID_LENGTH)
     readNumber(record, 'deletedAt', { required: true, min: 0, max: 1e15 })
     readString(record, 'originDeviceId', MAX_ID_LENGTH)
     return record
