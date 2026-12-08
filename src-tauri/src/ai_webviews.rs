@@ -28,6 +28,11 @@ const DEEPSEEK_URL: &str = "https://chat.deepseek.com/";
 const MAX_PROMPT_CHARS: usize = 16_000;
 const MAX_PANE_DIMENSION: f64 = 12_000.0;
 
+/// Key used to stash the pane overlay on the GTK window. GTK objects (and this
+/// overlay) are main-thread only, so it is not stored in Tauri managed state.
+#[cfg(target_os = "linux")]
+const PANE_LAYER_DATA: &str = "swiitch-ai-pane-overlay";
+
 /// Serializes lazy child-webview creation so two rapid sync calls cannot try to
 /// create the same label twice.
 #[derive(Default)]
@@ -86,7 +91,132 @@ fn sanitize_bounds(pane: &AiPaneBounds) -> Result<Rect, String> {
     })
 }
 
-fn create_pane(app: &AppHandle, label: &'static str, url: Url) -> Result<(), String> {
+/// Wraps the window's content in a GtkOverlay so AI panes can float above the
+/// app at exact CSS-pixel bounds.
+///
+/// Tauri's `Window::add_child` on Linux packs child webviews into the window's
+/// default GtkBox, which splits the window vertically between the app UI and
+/// each AI pane. The panes become overlay children instead, so they cover only
+/// their own rectangles and input keeps working everywhere else.
+#[cfg(target_os = "linux")]
+pub fn setup_pane_layer(app: &AppHandle) -> Result<(), String> {
+    use gtk::prelude::*;
+
+    let window = app
+        .get_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    window
+        .clone()
+        .run_on_main_thread(move || {
+            let result = (|| -> Result<(), String> {
+                let gtk_window = window.gtk_window().map_err(|e| e.to_string())?;
+                if unsafe { gtk_window.data::<gtk::Overlay>(PANE_LAYER_DATA) }.is_some() {
+                    return Ok(());
+                }
+
+                let vbox = window.default_vbox().map_err(|e| e.to_string())?;
+                if vbox.parent().is_none() {
+                    return Err("main window content box is not attached".into());
+                }
+
+                let overlay = gtk::Overlay::new();
+                gtk_window.remove(&vbox);
+                overlay.add(&vbox);
+
+                gtk_window.add(&overlay);
+                overlay.show_all();
+
+                unsafe { gtk_window.set_data(PANE_LAYER_DATA, overlay) };
+                Ok(())
+            })();
+            let _ = tx.send(result);
+        })
+        .map_err(|e| e.to_string())?;
+
+    rx.recv_timeout(std::time::Duration::from_secs(10))
+        .map_err(|_| "AI pane layer setup did not complete".to_string())?
+}
+
+/// Reparents a pane into the window overlay (once) and applies its bounds.
+#[cfg(target_os = "linux")]
+fn place_pane(webview: &tauri::Webview, rect: Rect, visible: bool) -> Result<(), String> {
+    let (x, y) = match rect.position {
+        Position::Logical(p) => (
+            p.x.round().clamp(0.0, i32::MAX as f64) as i32,
+            p.y.round().clamp(0.0, i32::MAX as f64) as i32,
+        ),
+        Position::Physical(_) => {
+            return Err("AI pane bounds must be logical on Linux".into());
+        }
+    };
+    let (width, height) = match rect.size {
+        Size::Logical(s) => (
+            s.width.round().clamp(1.0, i32::MAX as f64) as i32,
+            s.height.round().clamp(1.0, i32::MAX as f64) as i32,
+        ),
+        Size::Physical(_) => {
+            return Err("AI pane size must be logical on Linux".into());
+        }
+    };
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    webview
+        .with_webview(move |platform| {
+            use gtk::prelude::*;
+
+            let result = (|| -> Result<(), String> {
+                let pane = platform.inner();
+                let toplevel = pane
+                    .toplevel()
+                    .and_then(|w| w.downcast::<gtk::Window>().ok())
+                    .ok_or_else(|| "AI pane has no parent window".to_string())?;
+                let overlay = unsafe { toplevel.data::<gtk::Overlay>(PANE_LAYER_DATA) }
+                    .ok_or_else(|| "AI pane layer is not ready".to_string())?;
+                let overlay = unsafe { overlay.as_ref() };
+
+                let overlay_widget = overlay.clone().upcast::<gtk::Widget>();
+                if pane.parent().as_ref() != Some(&overlay_widget) {
+                    if let Some(parent) = pane.parent() {
+                        if let Some(container) = parent.downcast_ref::<gtk::Container>() {
+                            container.remove(&pane);
+                        }
+                    }
+                    // Start-aligned overlay children are placed at their
+                    // margins and keep their requested size. This makes them
+                    // cover exactly the pane surface, not the whole window.
+                    pane.set_halign(gtk::Align::Start);
+                    pane.set_valign(gtk::Align::Start);
+                    overlay.add_overlay(&pane);
+                }
+
+                pane.set_size_request(width, height);
+                pane.set_margin_start(x);
+                pane.set_margin_top(y);
+
+                if visible {
+                    pane.show_all();
+                } else {
+                    pane.hide();
+                }
+                Ok(())
+            })();
+            let _ = tx.send(result);
+        })
+        .map_err(|e| e.to_string())?;
+
+    rx.recv_timeout(std::time::Duration::from_secs(5))
+        .map_err(|_| "AI pane placement did not complete".to_string())?
+}
+
+fn create_pane(
+    app: &AppHandle,
+    label: &'static str,
+    url: Url,
+    rect: Rect,
+    visible: bool,
+) -> Result<(), String> {
     let main = app
         .get_window("main")
         .ok_or_else(|| "main window not found".to_string())?;
@@ -108,15 +238,25 @@ fn create_pane(app: &AppHandle, label: &'static str, url: Url) -> Result<(), Str
         }
     }
 
-    // The child is created with a 1x1 placeholder and positioned by the
-    // following set_bounds call. This avoids a visible flash at (0, 0).
-    main.add_child(
-        builder,
-        LogicalPosition::new(0.0, 0.0),
-        LogicalSize::new(1.0, 1.0),
-    )
-    .map(|_| ())
-    .map_err(|e| format!("failed to create {label} webview: {e}"))
+    // The child is created at a 1x1 placeholder, then immediately moved into
+    // the window overlay so it never takes space from the app layout.
+    let webview = main
+        .add_child(
+            builder,
+            LogicalPosition::new(0.0, 0.0),
+            LogicalSize::new(1.0, 1.0),
+        )
+        .map_err(|e| format!("failed to create {label} webview: {e}"))?;
+
+    #[cfg(target_os = "linux")]
+    place_pane(&webview, rect, visible)?;
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (rect, visible);
+    }
+
+    Ok(())
 }
 
 /// Creates (if needed), positions, and shows/hides the embedded AI panes.
@@ -147,18 +287,24 @@ pub async fn ai_pane_sync(
         let rect = sanitize_bounds(pane)?;
 
         if app.get_webview(label).is_none() {
-            create_pane(&app, label, url)?;
+            create_pane(&app, label, url, rect, pane.visible)?;
         }
 
         let webview = app
             .get_webview(label)
             .ok_or_else(|| format!("{label} webview not found after creation"))?;
 
-        webview.set_bounds(rect).map_err(|e| e.to_string())?;
-        if pane.visible {
-            webview.show().map_err(|e| e.to_string())?;
-        } else {
-            webview.hide().map_err(|e| e.to_string())?;
+        #[cfg(target_os = "linux")]
+        place_pane(&webview, rect, pane.visible)?;
+
+        #[cfg(not(target_os = "linux"))]
+        {
+            webview.set_bounds(rect).map_err(|e| e.to_string())?;
+            if pane.visible {
+                webview.show().map_err(|e| e.to_string())?;
+            } else {
+                webview.hide().map_err(|e| e.to_string())?;
+            }
         }
 
         match pane.provider.as_str() {

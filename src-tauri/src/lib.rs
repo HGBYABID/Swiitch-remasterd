@@ -2433,6 +2433,10 @@ pub fn run() {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             {
                 app.manage(ai_webviews::AiPaneManager::default());
+                #[cfg(target_os = "linux")]
+                if let Err(err) = ai_webviews::setup_pane_layer(app.handle()) {
+                    eprintln!("[ai] could not prepare embedded pane layer: {err}");
+                }
                 app.manage(sync_server::SyncServerManager::init(Some(app.handle().clone())));
             }
             Ok(())
