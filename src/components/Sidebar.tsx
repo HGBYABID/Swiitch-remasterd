@@ -49,6 +49,7 @@ export function Sidebar() {
       <div
         className="sidebar-brand-block"
         onClick={() => setActiveTab('dashboard')}
+        title="Switch home"
       >
         <div className="brand-symbol-box">
           <span className={`brand-monogram ${isHollowMode ? 'hollow' : ''}`}>
@@ -79,6 +80,7 @@ export function Sidebar() {
           type="button"
           className={`sidebar-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
           onClick={() => setActiveTab('dashboard')}
+          title="Daily overview and stats"
         >
           <DashboardIcon size={16} />
           <span className="nav-label-text">Overview</span>
@@ -88,6 +90,7 @@ export function Sidebar() {
           type="button"
           className={`sidebar-nav-item ${activeTab === 'pomodoro' ? 'active' : ''}`}
           onClick={() => setActiveTab('pomodoro')}
+          title="Pomodoro focus timer"
         >
           <PomodoroIcon size={16} />
           <span className="nav-label-text">Pomodoro</span>
@@ -97,6 +100,7 @@ export function Sidebar() {
           type="button"
           className={`sidebar-nav-item ${activeTab === 'stopwatch' ? 'active' : ''}`}
           onClick={() => setActiveTab('stopwatch')}
+          title="Stopwatch"
         >
           <StopwatchIcon size={16} />
           <span className="nav-label-text">Stopwatch</span>
@@ -106,6 +110,7 @@ export function Sidebar() {
           type="button"
           className={`sidebar-nav-item ${activeTab === 'timer' ? 'active' : ''}`}
           onClick={() => setActiveTab('timer')}
+          title="Countdown timer"
         >
           <TimerIcon size={16} />
           <span className="nav-label-text">Countdown</span>
@@ -115,6 +120,7 @@ export function Sidebar() {
           type="button"
           className={`sidebar-nav-item ${activeTab === 'forest' ? 'active' : ''}`}
           onClick={() => setActiveTab('forest')}
+          title="Focus forest"
         >
           <TreeIcon size={16} />
           <span className="nav-label-text">Forest</span>
@@ -163,6 +169,7 @@ export function Sidebar() {
           type="button"
           className={`sidebar-nav-item ${activeTab === 'analytics' ? 'active' : ''}`}
           onClick={() => setActiveTab('analytics')}
+          title="Study analytics"
         >
           <ChartPieIcon size={16} />
           <span className="nav-label-text">Analytics</span>
@@ -174,6 +181,7 @@ export function Sidebar() {
           type="button"
           className={`sidebar-nav-item ${activeTab === 'music' ? 'active' : ''}`}
           onClick={() => setActiveTab('music')}
+          title="Music library"
         >
           <MusicIcon size={16} />
           <span className="nav-label-text">Library</span>

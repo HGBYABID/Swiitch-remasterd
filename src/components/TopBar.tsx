@@ -2,7 +2,7 @@ import { useMusicStore } from '../store/useMusicStore'
 import { useStudyStore } from '../store/useStudyStore'
 import { useTimerStore } from '../store/useTimerStore'
 import { useUIStore } from '../store/useUIStore'
-import { EqualizerIcon, PaletteIcon, SyncIcon } from './Icons'
+import { ChevronLeftIcon, ChevronRightIcon, EqualizerIcon, MusicIcon, PaletteIcon, SyncIcon } from './Icons'
 import { isAndroidRuntime, isTauriRuntime } from '../tauriApiBridge'
 
 const TAB_TITLES: Record<string, string> = {
@@ -58,7 +58,15 @@ export function TopBar({
   const syncConfig = useStudyStore((state) => state.syncConfig)
   const syncStatus = useStudyStore((state) => state.syncStatus)
   const pendingSyncCount = useStudyStore((state) => state.pendingSyncCount)
+  const layoutSettings = useStudyStore((state) => state.layoutSettings)
+  const setLayoutSettings = useStudyStore((state) => state.setLayoutSettings)
   const isDesktop = isTauriRuntime() && !isAndroidRuntime()
+
+  const isSidebarCompact = layoutSettings.sidebarStyle === 'compact'
+  const SidebarToggleIcon =
+    (layoutSettings.sidebarPosition === 'left') !== isSidebarCompact
+      ? ChevronLeftIcon
+      : ChevronRightIcon
 
   const subjects = useStudyStore((state) => state.subjects)
   const selectedSubjectId = useStudyStore((state) => state.selectedSubjectId)
@@ -210,6 +218,36 @@ export function TopBar({
             {pendingSyncCount > 0 && (
               <span className="topbar-sync-badge">{pendingSyncCount}</span>
             )}
+          </button>
+
+          <button
+            type="button"
+            className={`topbar-icon-btn ${isSidebarCompact ? 'active' : ''}`}
+            onClick={() =>
+              setLayoutSettings({
+                ...layoutSettings,
+                sidebarStyle: isSidebarCompact ? 'full' : 'compact'
+              })
+            }
+            title={isSidebarCompact ? 'Expand sidebar' : 'Collapse sidebar to icons'}
+            aria-label={isSidebarCompact ? 'Expand sidebar' : 'Collapse sidebar to icons'}
+          >
+            <SidebarToggleIcon size={16} />
+          </button>
+
+          <button
+            type="button"
+            className={`topbar-icon-btn ${!layoutSettings.showBottomPlayer ? 'active' : ''}`}
+            onClick={() =>
+              setLayoutSettings({
+                ...layoutSettings,
+                showBottomPlayer: !layoutSettings.showBottomPlayer
+              })
+            }
+            title={layoutSettings.showBottomPlayer ? 'Hide player' : 'Show player'}
+            aria-label={layoutSettings.showBottomPlayer ? 'Hide player' : 'Show player'}
+          >
+            <MusicIcon size={16} />
           </button>
 
           <button

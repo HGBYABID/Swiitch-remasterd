@@ -221,72 +221,58 @@ export function AITab() {
 
   return (
     <div className="ai-tab-root">
-      <header className="ai-tab-header">
-        <div className="ai-tab-heading">
-          <span className="ai-tab-kicker">
-            <SparklesIcon size={14} /> AI Workspace
-          </span>
-          <h1>Ask Qwen and DeepSeek side by side</h1>
-          <p>
-            Sign in on the real sites with email or phone (OAuth popups are
-            blocked for safety). Switch never sees your password and stores
-            nothing on a server.
-          </p>
+      <div className="ai-toolbar">
+        <div className="ai-mode-switch" role="group" aria-label="AI pane layout">
+          {MODE_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              className={`ai-mode-btn ${mode === option.id ? 'active' : ''}`}
+              onClick={() => setMode(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
 
-        <div className="ai-tab-controls">
-          <div className="ai-mode-switch" role="group" aria-label="AI pane layout">
-            {MODE_OPTIONS.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                className={`ai-mode-btn ${mode === option.id ? 'active' : ''}`}
-                onClick={() => setMode(option.id)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </header>
-
-      <form
-        className="ai-broadcast-bar"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void handleBroadcast(true)
-        }}
-      >
-        <input
-          className="ai-broadcast-input"
-          aria-label="Prompt to send to the AI panes"
-          value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
-          placeholder={
-            mode === 'both'
-              ? 'Ask both AIs the same question…'
-              : `Ask ${AI_PROVIDERS[targets[0]].name}…`
-          }
-          maxLength={16000}
-          disabled={!isDesktop}
-        />
-        <button
-          type="submit"
-          className="ai-broadcast-send"
-          disabled={!isDesktop || !prompt.trim() || sending}
+        <form
+          className="ai-broadcast-bar"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void handleBroadcast(true)
+          }}
         >
-          {sending ? 'Sending…' : `Send to ${mode === 'both' ? 'both' : AI_PROVIDERS[targets[0]].name}`}
-        </button>
-        <button
-          type="button"
-          className="ai-broadcast-fill"
-          disabled={!isDesktop || !prompt.trim()}
-          onClick={() => void handleBroadcast(false)}
-          title="Put the prompt in each composer without sending"
-        >
-          Fill only
-        </button>
-      </form>
+          <input
+            className="ai-broadcast-input"
+            aria-label="Prompt to send to the AI panes"
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+            placeholder={
+              mode === 'both'
+                ? 'Ask both AIs the same question…'
+                : `Ask ${AI_PROVIDERS[targets[0]].name}…`
+            }
+            maxLength={16000}
+            disabled={!isDesktop}
+          />
+          <button
+            type="submit"
+            className="ai-broadcast-send"
+            disabled={!isDesktop || !prompt.trim() || sending}
+          >
+            {sending ? 'Sending…' : `Send to ${mode === 'both' ? 'both' : AI_PROVIDERS[targets[0]].name}`}
+          </button>
+          <button
+            type="button"
+            className="ai-broadcast-fill"
+            disabled={!isDesktop || !prompt.trim()}
+            onClick={() => void handleBroadcast(false)}
+            title="Put the prompt in each composer without sending"
+          >
+            Fill only
+          </button>
+        </form>
+      </div>
 
       {paneError && <div className="ai-error-banner">{paneError}</div>}
 
@@ -321,15 +307,6 @@ export function AITab() {
           </div>
         </div>
       )}
-
-      <footer className="ai-tab-footer">
-        <span>
-          Auto-send is best-effort and depends on each site's current layout.
-          If a prompt is not sent, it stays in that site's composer.
-        </span>
-        <span className="ai-tab-footer-dot" />
-        <span>HTTPS-only panes · popups, permissions, and downloads blocked</span>
-      </footer>
     </div>
   )
 }

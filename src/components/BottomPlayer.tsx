@@ -3,6 +3,7 @@ import { useStudyStore } from '../store/useStudyStore'
 import { useUIStore } from '../store/useUIStore'
 import { formatTime, getTrackVisualTheme } from '../utils/artUtils'
 import {
+  ChevronDownIcon,
   CloseIcon,
   EqualizerIcon,
   LoopIcon,
@@ -49,6 +50,8 @@ export function BottomPlayer({
   const showBottomPlayer = useStudyStore(
     (state) => state.layoutSettings.showBottomPlayer
   )
+  const layoutSettings = useStudyStore((state) => state.layoutSettings)
+  const setLayoutSettings = useStudyStore((state) => state.setLayoutSettings)
 
   const songs = useMusicStore((state) => state.songs)
   const currentSongIndex = useMusicStore((state) => state.currentSongIndex)
@@ -230,6 +233,18 @@ export function BottomPlayer({
           title="Sound Settings & Equalizer"
         >
           <EqualizerIcon size={16} />
+        </button>
+
+        <button
+          type="button"
+          className="player-sub-btn"
+          onClick={() =>
+            setLayoutSettings({ ...layoutSettings, showBottomPlayer: false })
+          }
+          title="Hide player"
+          aria-label="Hide player"
+        >
+          <ChevronDownIcon size={16} />
         </button>
       </div>
     </footer>
