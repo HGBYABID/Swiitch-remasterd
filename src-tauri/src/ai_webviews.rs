@@ -28,10 +28,10 @@ const DEEPSEEK_URL: &str = "https://chat.deepseek.com/";
 const MAX_PROMPT_CHARS: usize = 16_000;
 const MAX_PANE_DIMENSION: f64 = 12_000.0;
 
-/// Key used to stash the pane overlay on the GTK window. GTK objects (and this
-/// overlay) are main-thread only, so it is not stored in Tauri managed state.
+/// Key used to stash the pane layer on the GTK window. GTK objects (and this
+/// layer) are main-thread only, so it is not stored in Tauri managed state.
 #[cfg(target_os = "linux")]
-const PANE_LAYER_DATA: &str = "swiitch-ai-pane-overlay";
+const PANE_LAYER_DATA: &str = "swiitch-ai-pane-layer";
 
 /// Serializes lazy child-webview creation so two rapid sync calls cannot try to
 /// create the same label twice.
@@ -91,13 +91,14 @@ fn sanitize_bounds(pane: &AiPaneBounds) -> Result<Rect, String> {
     })
 }
 
-/// Wraps the window's content in a GtkOverlay so AI panes can float above the
-/// app at exact CSS-pixel bounds.
+/// Wraps the window's content in a GtkOverlay and adds a full-size GtkFixed
+/// pane layer above it.
 ///
 /// Tauri's `Window::add_child` on Linux packs child webviews into the window's
 /// default GtkBox, which splits the window vertically between the app UI and
-/// each AI pane. The panes become overlay children instead, so they cover only
-/// their own rectangles and input keeps working everywhere else.
+/// each AI pane. The fixed layer positions the panes at exact CSS-pixel bounds
+/// without affecting the app layout. Marking the layer pass-through keeps
+/// clicks outside the panes going to the main webview.
 #[cfg(target_os = "linux")]
 pub fn setup_pane_layer(app: &AppHandle) -> Result<(), String> {
     use gtk::prelude::*;
@@ -112,7 +113,7 @@ pub fn setup_pane_layer(app: &AppHandle) -> Result<(), String> {
         .run_on_main_thread(move || {
             let result = (|| -> Result<(), String> {
                 let gtk_window = window.gtk_window().map_err(|e| e.to_string())?;
-                if unsafe { gtk_window.data::<gtk::Overlay>(PANE_LAYER_DATA) }.is_some() {
+                if unsafe { gtk_window.data::<gtk::Fixed>(PANE_LAYER_DATA) }.is_some() {
                     return Ok(());
                 }
 
@@ -125,10 +126,22 @@ pub fn setup_pane_layer(app: &AppHandle) -> Result<(), String> {
                 gtk_window.remove(&vbox);
                 overlay.add(&vbox);
 
+                let layer = gtk::Fixed::new();
+                layer.set_halign(gtk::Align::Fill);
+                layer.set_valign(gtk::Align::Fill);
+                layer.set_hexpand(true);
+                layer.set_vexpand(true);
+                overlay.add_overlay(&layer);
+                // The layer covers the whole window so it can position panes
+                // anywhere, but it must not intercept clicks meant for the app.
+                // Pass-through applies to the layer itself; the pane widgets
+                // keep their own windows and stay interactive.
+                overlay.set_overlay_pass_through(&layer, true);
+
                 gtk_window.add(&overlay);
                 overlay.show_all();
 
-                unsafe { gtk_window.set_data(PANE_LAYER_DATA, overlay) };
+                unsafe { gtk_window.set_data(PANE_LAYER_DATA, layer) };
                 Ok(())
             })();
             let _ = tx.send(result);
@@ -139,7 +152,7 @@ pub fn setup_pane_layer(app: &AppHandle) -> Result<(), String> {
         .map_err(|_| "AI pane layer setup did not complete".to_string())?
 }
 
-/// Reparents a pane into the window overlay (once) and applies its bounds.
+/// Reparents a pane into the pane layer (once) and applies its bounds.
 #[cfg(target_os = "linux")]
 fn place_pane(webview: &tauri::Webview, rect: Rect, visible: bool) -> Result<(), String> {
     let (x, y) = match rect.position {
@@ -172,28 +185,22 @@ fn place_pane(webview: &tauri::Webview, rect: Rect, visible: bool) -> Result<(),
                     .toplevel()
                     .and_then(|w| w.downcast::<gtk::Window>().ok())
                     .ok_or_else(|| "AI pane has no parent window".to_string())?;
-                let overlay = unsafe { toplevel.data::<gtk::Overlay>(PANE_LAYER_DATA) }
+                let layer = unsafe { toplevel.data::<gtk::Fixed>(PANE_LAYER_DATA) }
                     .ok_or_else(|| "AI pane layer is not ready".to_string())?;
-                let overlay = unsafe { overlay.as_ref() };
+                let layer = unsafe { layer.as_ref() };
 
-                let overlay_widget = overlay.clone().upcast::<gtk::Widget>();
-                if pane.parent().as_ref() != Some(&overlay_widget) {
+                let layer_widget = layer.clone().upcast::<gtk::Widget>();
+                if pane.parent().as_ref() != Some(&layer_widget) {
                     if let Some(parent) = pane.parent() {
                         if let Some(container) = parent.downcast_ref::<gtk::Container>() {
                             container.remove(&pane);
                         }
                     }
-                    // Start-aligned overlay children are placed at their
-                    // margins and keep their requested size. This makes them
-                    // cover exactly the pane surface, not the whole window.
-                    pane.set_halign(gtk::Align::Start);
-                    pane.set_valign(gtk::Align::Start);
-                    overlay.add_overlay(&pane);
+                    layer.put(&pane, x, y);
                 }
 
                 pane.set_size_request(width, height);
-                pane.set_margin_start(x);
-                pane.set_margin_top(y);
+                layer.move_(&pane, x, y);
 
                 if visible {
                     pane.show_all();

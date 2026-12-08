@@ -29,9 +29,9 @@ serde_json = "1"
 url = "2"
 
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))'.dependencies]
-# Same version Tauri uses internally. AI panes become GtkOverlay children so
-# they float above the app instead of sharing the window's GtkBox (which would
-# shrink the app UI).
+# Same version Tauri uses internally. AI panes float on a pass-through
+# GtkFixed layer inside a window overlay so they do not share the window's
+# GtkBox (which would shrink the app UI) and do not block app input.
 gtk = { version = "0.18", features = ["v3_24"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
