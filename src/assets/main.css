@@ -17801,6 +17801,7 @@ html.layout-hide-player .docked-floating-player {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   overflow: hidden;
+  color-scheme: dark;
   transition: border-color var(--transition-fast);
 }
 
@@ -17818,7 +17819,7 @@ html.layout-hide-player .docked-floating-player {
 }
 
 .task-count-input {
-  width: 58px;
+  width: 78px;
   text-align: center;
   font-weight: 700;
 }
@@ -17826,7 +17827,7 @@ html.layout-hide-player .docked-floating-player {
 .task-count-input::-webkit-inner-spin-button,
 .task-count-input::-webkit-outer-spin-button {
   height: 20px;
-  opacity: 0.45;
+  opacity: 0.3;
   cursor: pointer;
 }
 
