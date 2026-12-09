@@ -14,6 +14,7 @@ const TAB_TITLES: Record<string, string> = {
   tasks: 'Tasks',
   goals: 'Goals',
   mindmaps: 'Mind Maps',
+  notes: 'Notes',
   analytics: 'Analytics',
   music: 'Library',
   namida: 'Discover',
@@ -110,7 +111,7 @@ export function TopBar({
             <span className="topbar-brand-crumb">Switch</span>
             <span className="topbar-crumb-sep">/</span>
             <span className="view-breadcrumb-title">
-              {TAB_TITLES[activeTab] || 'Calculator'}
+              {TAB_TITLES[activeTab] || 'Overview'}
             </span>
           </div>
 

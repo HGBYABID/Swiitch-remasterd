@@ -44,6 +44,7 @@ function currentSnapshotFromStore(): LocalSyncSnapshot {
     tasks: study.tasks,
     goals: study.goals,
     mindMaps: study.mindMaps,
+    notes: study.notes,
     activityLogs: study.activityLogs,
     songPlayRecords: study.songPlayRecords,
     customThemes: study.customThemes,

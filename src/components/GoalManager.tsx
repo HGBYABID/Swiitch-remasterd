@@ -602,7 +602,7 @@ export function GoalManager({
                         borderColor: pStyle.border
                       }}
                     >
-                      {goal.priority.toUpperCase()}
+                      {goal.priority.charAt(0).toUpperCase() + goal.priority.slice(1)}
                     </span>
 
                     <span className="goal-category-badge">{CATEGORY_LABELS[goal.category]}</span>
@@ -646,8 +646,9 @@ export function GoalManager({
                       className="goal-action-btn"
                       onClick={() => handleOpenEditModal(goal)}
                       title="Edit Goal"
+                      style={{ width: 'auto', padding: '0 8px', fontSize: '11px', fontWeight: 600 }}
                     >
-                      ✎
+                      Edit
                     </button>
 
                     <button
@@ -676,7 +677,14 @@ export function GoalManager({
                 {/* Target Date Pill */}
                 {goal.targetDate && (
                   <div className="goal-target-date-row">
-                    <span className="target-date-label">📅 Target: {goal.targetDate}</span>
+                    <span className="target-date-label">
+                      Target:{' '}
+                      {new Date(goal.targetDate).toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric'
+                      })}
+                    </span>
                     {remaining && !goal.completed && (
                       <span
                         className={`remaining-pill ${remaining.isOverdue ? 'overdue' : remaining.isUrgent ? 'urgent' : ''}`}
@@ -684,7 +692,7 @@ export function GoalManager({
                         {remaining.text}
                       </span>
                     )}
-                    {goal.completed && <span className="remaining-pill done">Accomplished ✓</span>}
+                    {goal.completed && <span className="remaining-pill done">Done</span>}
                   </div>
                 )}
 

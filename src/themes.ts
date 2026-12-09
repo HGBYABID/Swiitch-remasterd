@@ -52,9 +52,24 @@ export const DEFAULT_STREAK_SETTINGS: StreakSettings = {
 
 export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   obsidian: {
-    // Image 1 Style: Salesforce / Linear Deep Charcoal with Electric Lime #c6ff00
     id: 'obsidian',
-    name: 'Electric Lime & Obsidian',
+    name: 'Paper & Ink',
+    category: 'dark',
+    bgPrimary: '#14161a',
+    bgSurface: '#191c21',
+    bgCard: '#1f232a',
+    bgCardContrast: '#e8e4da',
+    textPrimary: '#ece9e2',
+    textSecondary: '#a8a49a',
+    textContrast: '#14161a',
+    accent: '#8aa4bf',
+    accentMuted: 'rgba(138, 164, 191, 0.14)',
+    accentGlow: 'rgba(138, 164, 191, 0.28)',
+    border: 'rgba(236, 233, 226, 0.09)'
+  },
+  lime: {
+    id: 'lime',
+    name: 'Electric Lime',
     category: 'dark',
     bgPrimary: '#080a0f',
     bgSurface: '#0e121a',
@@ -71,7 +86,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   amber: {
     // Image 2 Style: Workspace Velvet Black with Vivid Solar Tangerine #ff782d
     id: 'amber',
-    name: 'Solar Amber & Midnight',
+    name: 'Amber',
     category: 'dark',
     bgPrimary: '#070709',
     bgSurface: '#0f0f13',
@@ -88,7 +103,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   monochrome: {
     // Image 3 Style: iDraft Frosted Luxury Monochrome with Stark Noir/Porcelain
     id: 'monochrome',
-    name: 'iDraft Frosted Noir',
+    name: 'Monochrome',
     category: 'dark',
     bgPrimary: '#09090b',
     bgSurface: '#141417',
@@ -104,7 +119,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   },
   matcha: {
     id: 'matcha',
-    name: 'Cyber Sage & Emerald',
+    name: 'Emerald',
     category: 'dark',
     bgPrimary: '#060d09',
     bgSurface: '#0c1712',
@@ -120,7 +135,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   },
   nord: {
     id: 'nord',
-    name: 'Nordic Deep Slate',
+    name: 'Nord',
     category: 'dark',
     bgPrimary: '#080d16',
     bgSurface: '#0f1726',
@@ -136,7 +151,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   },
   academia: {
     id: 'academia',
-    name: 'Dark Academia Bronze',
+    name: 'Sepia',
     category: 'dark',
     bgPrimary: '#0d0b09',
     bgSurface: '#161310',
@@ -152,7 +167,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   },
   gothicVoid: {
     id: 'gothicVoid',
-    name: 'Gothic Nocturne & Violet Void',
+    name: 'Violet',
     category: 'dark',
     bgPrimary: '#05040a',
     bgSurface: '#0d0918',
@@ -168,7 +183,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   },
   gothicAbyss: {
     id: 'gothicAbyss',
-    name: 'Gothic Abyss & Spectral Blue',
+    name: 'Cobalt',
     category: 'dark',
     bgPrimary: '#04060e',
     bgSurface: '#080d1d',
@@ -184,7 +199,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   },
   gothicEclipse: {
     id: 'gothicEclipse',
-    name: 'Eclipse Indigo & Royal Amethyst',
+    name: 'Indigo',
     category: 'dark',
     bgPrimary: '#06040d',
     bgSurface: '#0c081c',
@@ -200,7 +215,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   },
   vampiricNeon: {
     id: 'vampiricNeon',
-    name: 'Vampiric Orchid & Midnight Cobalt',
+    name: 'Orchid',
     category: 'dark',
     bgPrimary: '#04040a',
     bgSurface: '#0b0716',
@@ -216,7 +231,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   },
   matrix: {
     id: 'matrix',
-    name: 'The Matrix & Digital Code',
+    name: 'Matrix',
     category: 'dark',
     bgPrimary: '#020703',
     bgSurface: '#051208',
@@ -232,7 +247,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   },
   cyberpunk: {
     id: 'cyberpunk',
-    name: 'Cyberpunk Neon & Night City',
+    name: 'Cyan',
     category: 'dark',
     bgPrimary: '#05050f',
     bgSurface: '#0c0c1f',
@@ -248,7 +263,7 @@ export const THEMES: Record<BuiltinThemeId, ThemeConfig> = {
   },
   synthwave: {
     id: 'synthwave',
-    name: 'Outrun Synthwave 1984',
+    name: 'Synthwave',
     category: 'dark',
     bgPrimary: '#090314',
     bgSurface: '#140826',
@@ -274,7 +289,7 @@ export function hexToRgb(hex: string): [number, number, number] {
           .join('')
       : clean.padEnd(6, '0').slice(0, 6)
   const num = parseInt(full, 16)
-  if (Number.isNaN(num)) return [198, 255, 0]
+  if (Number.isNaN(num)) return [138, 164, 191]
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255]
 }
 
@@ -355,6 +370,10 @@ export function applyTheme(themeId: ThemeId, customThemes: ThemeConfig[] = []) {
   root.style.setProperty('--accent-primary', theme.accent)
   root.style.setProperty('--accent-glow', theme.accentGlow)
   root.style.setProperty('--accent-muted', theme.accentMuted)
+  root.style.setProperty('--accent-soft', hexToRgba(theme.accent, 0.07))
+  root.style.setProperty('--accent-soft-strong', hexToRgba(theme.accent, 0.12))
+  root.style.setProperty('--accent-border', hexToRgba(theme.accent, 0.26))
+  root.style.setProperty('--accent-strong', hexToRgba(theme.accent, 0.5))
   root.style.setProperty('--border-subtle', theme.border)
 
   if (theme.category === 'light') {

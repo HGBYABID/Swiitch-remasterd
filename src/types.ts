@@ -15,6 +15,9 @@ export interface SongItem {
   sizeFormatted: string
   extension: string
   mtime: number
+  /** Set for online tracks so listening history can drive recommendations. */
+  genre?: string
+  source?: 'itunes' | 'archive' | 'youtube' | 'open' | 'local'
 }
 
 export interface Subject extends SyncMeta {
@@ -63,6 +66,7 @@ export interface PlantedTree extends SyncMeta {
 
 export type BuiltinThemeId =
   | 'obsidian'
+  | 'lime'
   | 'amber'
   | 'monochrome'
   | 'matcha'
@@ -150,6 +154,7 @@ export type AppTab =
   | 'goals'
   | 'mindmaps'
   | 'analytics'
+  | 'notes'
   | 'music'
   | 'namida'
   | 'videoplay'
@@ -249,6 +254,19 @@ export interface TaskItem extends SyncMeta {
   createdAt: number
   completedAt?: number
   loggedMinutes?: number
+  /** Optional rep/step target. When set, currentCount tracks progress. */
+  targetCount?: number
+  currentCount?: number
+  countUnit?: string
+}
+
+export interface NoteItem extends SyncMeta {
+  id: string
+  title: string
+  body: string
+  tags: string[]
+  pinned?: boolean
+  createdAt: number
 }
 
 export interface MindMapNode {
@@ -277,6 +295,8 @@ export interface SongPlayRecord extends SyncMeta {
   playCount: number
   totalListenSeconds: number
   lastPlayed: number
+  genre?: string
+  source?: SongItem['source']
 }
 
 export interface UserActivityLog extends SyncMeta {
@@ -345,6 +365,7 @@ export interface WorkspaceBackupPayload {
     tasks?: TaskItem[]
     goals?: GoalItem[]
     mindMaps?: MindMapData[]
+    notes?: NoteItem[]
     songPlayRecords?: SongPlayRecord[]
     activityLogs?: UserActivityLog[]
     tombstones?: SyncTombstone[]
@@ -363,6 +384,7 @@ export type SyncEntityKind =
   | 'task'
   | 'goal'
   | 'mindmap'
+  | 'note'
   | 'activity'
   | 'songPlay'
   | 'customTheme'

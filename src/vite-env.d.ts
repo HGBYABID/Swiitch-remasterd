@@ -73,6 +73,10 @@ export interface MusicAPI {
     isLrc: boolean
   } | null>
   saveTextFile: (defaultName: string, content: string) => Promise<string | null>
+  exportNotesFolder?: (
+    notes: Array<{ filename: string; content: string }>
+  ) => Promise<string | null>
+  importNotesFolder?: () => Promise<Array<{ name: string; content: string; modified: number }> | null>
   setWindowTitle?: (title: string) => Promise<void>
   sendDesktopNotification?: (title: string, body: string) => Promise<boolean>
   downloadInternetSong?: (payload: {

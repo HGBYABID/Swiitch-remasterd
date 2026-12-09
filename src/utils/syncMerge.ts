@@ -2,6 +2,7 @@ import type {
   GoalItem,
   GoalMilestone,
   MindMapData,
+  NoteItem,
   PlantedTree,
   SongPlayRecord,
   StudySession,
@@ -293,6 +294,7 @@ export interface LocalSyncSnapshot {
   tasks: TaskItem[]
   goals: GoalItem[]
   mindMaps: MindMapData[]
+  notes: NoteItem[]
   activityLogs: UserActivityLog[]
   songPlayRecords: SongPlayRecord[]
   customThemes: ThemeConfig[]
@@ -414,6 +416,12 @@ function mergeCollectionWithChanges<T extends SyncMeta>(
           ((a as unknown as UserActivityLog).timestamp || 0)
       )
       .slice(0, 100)
+  } else if (kind === 'note') {
+    items = items.sort(
+      (a, b) =>
+        ((b as unknown as NoteItem).updatedAt || 0) -
+        ((a as unknown as NoteItem).updatedAt || 0)
+    )
   }
 
   return { items, tombstones: nextTombstones, applied }
@@ -454,6 +462,10 @@ export function applyIncomingSyncChanges(
   const mapRes = mergeCollectionWithChanges('mindmap', snapshot.mindMaps, changes, tombstones)
   tombstones = mapRes.tombstones
   changed = changed || mapRes.applied
+
+  const noteRes = mergeCollectionWithChanges('note', snapshot.notes, changes, tombstones)
+  tombstones = noteRes.tombstones
+  changed = changed || noteRes.applied
 
   const actRes = mergeCollectionWithChanges('activity', snapshot.activityLogs, changes, tombstones)
   tombstones = actRes.tombstones
@@ -496,6 +508,7 @@ export function applyIncomingSyncChanges(
       tasks: reconciledTasks,
       goals: goalRes.items,
       mindMaps: mapRes.items,
+      notes: noteRes.items,
       activityLogs: actRes.items,
       songPlayRecords: songRes.items,
       customThemes: themeRes.items,
@@ -538,6 +551,7 @@ export function buildFullSyncChanges(
   pushItems('task', snapshot.tasks)
   pushItems('goal', snapshot.goals)
   pushItems('mindmap', snapshot.mindMaps)
+  pushItems('note', snapshot.notes)
   pushItems('activity', snapshot.activityLogs)
   pushItems('songPlay', snapshot.songPlayRecords)
   pushItems('customTheme', snapshot.customThemes)

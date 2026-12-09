@@ -63,6 +63,7 @@ interface ThemeCustomizerProps {
     tasks: number
     goals: number
     mindMaps: number
+    notes: number
   }
   initialTab?: PreferencesTab
   onSyncNow?: (options?: { forceFull?: boolean; silent?: boolean }) => Promise<boolean>
@@ -1326,6 +1327,7 @@ export function ThemeCustomizer({
                     <span className="pref-time-active-badge">{dataSummary.tasks} tasks</span>
                     <span className="pref-time-active-badge">{dataSummary.goals} goals</span>
                     <span className="pref-time-active-badge">{dataSummary.mindMaps} mind maps</span>
+                    <span className="pref-time-active-badge">{dataSummary.notes} notes</span>
                   </div>
                 </div>
               )}

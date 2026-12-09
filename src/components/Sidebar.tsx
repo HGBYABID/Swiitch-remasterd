@@ -11,6 +11,7 @@ import {
   EqualizerIcon,
   MindMapIcon,
   MusicIcon,
+  NoteIcon,
   PaletteIcon,
   PomodoroIcon,
   SparklesIcon,
@@ -163,6 +164,16 @@ export function Sidebar() {
           {mindMaps.length > 0 && (
             <span className="nav-pill-count">{mindMaps.length}</span>
           )}
+        </button>
+
+        <button
+          type="button"
+          className={`sidebar-nav-item ${activeTab === 'notes' ? 'active' : ''}`}
+          onClick={() => setActiveTab('notes')}
+          title="Markdown notes and Obsidian export"
+        >
+          <NoteIcon size={16} />
+          <span className="nav-label-text">Notes</span>
         </button>
 
         <button

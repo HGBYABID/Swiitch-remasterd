@@ -19,7 +19,7 @@ interface TaskManagerProps {
   onAddTask: (task: Omit<TaskItem, 'id' | 'createdAt'>) => void
   onToggleTask: (taskId: string) => void
   onDeleteTask: (taskId: string) => void
-  onUpdateTask: (task: TaskItem) => void
+  onChangeTaskCount: (taskId: string, delta: number) => void
   onFocusTask?: (task: TaskItem) => void
 }
 
@@ -32,6 +32,7 @@ export function TaskManager({
   onAddTask,
   onToggleTask,
   onDeleteTask,
+  onChangeTaskCount,
   onFocusTask
 }: TaskManagerProps) {
   // Current active date reference
@@ -58,6 +59,8 @@ export function TaskManager({
   const [newTaskPriority, setNewTaskPriority] = useState<'low' | 'medium' | 'high'>('medium')
   const [newTaskStart, setNewTaskStart] = useState<string>('09:00')
   const [newTaskEnd, setNewTaskEnd] = useState<string>('10:00')
+  const [newTaskTargetCount, setNewTaskTargetCount] = useState<string>('')
+  const [newTaskCountUnit, setNewTaskCountUnit] = useState<string>('reps')
 
   // Helper date conversions
   const parseYMD = (ymd: string) => {
@@ -67,6 +70,16 @@ export function TaskManager({
 
   const formatYMD = (d: Date) => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+
+  const formatReadableDate = (ymd: string) => {
+    const date = parseYMD(ymd)
+    if (Number.isNaN(date.getTime())) return ymd
+    return date.toLocaleDateString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric'
+    })
   }
 
   // Filter tasks based on timeFilter, statusFilter, subjectFilter
@@ -219,6 +232,8 @@ export function TaskManager({
     e.preventDefault()
     if (!newTaskTitle.trim()) return
 
+    const targetCount = Math.min(1_000_000, Math.max(0, Math.floor(Number(newTaskTargetCount) || 0)))
+
     onAddTask({
       title: newTaskTitle.trim(),
       completed: false,
@@ -226,10 +241,19 @@ export function TaskManager({
       subjectId: newTaskSubjectId || undefined,
       date: targetDate || selectedDate,
       startTime: newTaskStart || undefined,
-      endTime: newTaskEnd || undefined
+      endTime: newTaskEnd || undefined,
+      targetCount: targetCount > 0 ? targetCount : undefined,
+      currentCount: targetCount > 0 ? 0 : undefined,
+      countUnit: targetCount > 0 ? newTaskCountUnit.trim().slice(0, 24) || 'reps' : undefined
     })
 
     setNewTaskTitle('')
+    setNewTaskTargetCount('')
+  }
+
+  const adjustTaskCount = (task: TaskItem, delta: number) => {
+    if (!task.targetCount) return
+    onChangeTaskCount(task.id, delta)
   }
 
   // Get tasks for the timeBlockModalDate
@@ -260,9 +284,9 @@ export function TaskManager({
       {/* Top Banner Stats */}
       <div className="tasks-hero-banner">
         <div className="tasks-hero-left">
-          <h2 className="tasks-hero-title">Tasks &amp; Schedule</h2>
+          <h2 className="tasks-hero-title">Tasks</h2>
           <p className="tasks-hero-subtitle">
-            Plan daily tasks and schedule focus blocks.
+            Plan tasks and focus blocks.
           </p>
         </div>
 
@@ -300,7 +324,7 @@ export function TaskManager({
                   className={`time-filter-btn ${timeFilter === mode ? 'active' : ''}`}
                   onClick={() => setTimeFilter(mode)}
                 >
-                  {mode.toUpperCase()}
+                  {mode === 'day' ? 'Day' : mode === 'week' ? 'Week' : mode === 'month' ? 'Month' : 'Year'}
                 </button>
               ))}
             </div>
@@ -393,6 +417,29 @@ export function TaskManager({
                   ))}
                 </select>
               </div>
+
+              <div className="opt-item task-count-opt">
+                <input
+                  type="number"
+                  min={0}
+                  max={1000000}
+                  step={1}
+                  value={newTaskTargetCount}
+                  onChange={(e) => setNewTaskTargetCount(e.target.value)}
+                  className="time-input-field task-count-input"
+                  placeholder="Count"
+                  title="Optional target count, e.g. 25 push-ups"
+                />
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={newTaskCountUnit}
+                  onChange={(e) => setNewTaskCountUnit(e.target.value)}
+                  className="time-input-field task-count-unit"
+                  placeholder="reps"
+                  title="Unit for the count"
+                />
+              </div>
             </div>
           </form>
 
@@ -400,9 +447,9 @@ export function TaskManager({
           <div className="task-list-header">
             <span className="task-list-title">
               {timeFilter === 'day'
-                ? `Tasks for ${selectedDate}`
+                ? `Tasks for ${formatReadableDate(selectedDate)}`
                 : timeFilter === 'week'
-                  ? `Weekly Tasks (${selectedDate})`
+                  ? `Week of ${formatReadableDate(selectedDate)}`
                   : timeFilter === 'month'
                     ? `Monthly Tasks (${monthNames[calendarMonth]} ${calendarYear})`
                     : `Yearly Tasks (${calendarYear})`}
@@ -446,7 +493,7 @@ export function TaskManager({
                         {task.date && (
                           <span className="meta-tag date-tag">
                             <CalendarIcon size={11} />
-                            <span>{task.date}</span>
+                            <span>{formatReadableDate(task.date)}</span>
                           </span>
                         )}
 
@@ -474,7 +521,7 @@ export function TaskManager({
                         )}
 
                         <span className={`meta-tag priority-tag priority-${task.priority}`}>
-                          {task.priority.toUpperCase()}
+                          {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
                         </span>
 
                         {typeof task.loggedMinutes === 'number' && task.loggedMinutes > 0 && (
@@ -484,6 +531,38 @@ export function TaskManager({
                         )}
                       </div>
                     </div>
+
+                    {typeof task.targetCount === 'number' && task.targetCount > 0 && (
+                      <div
+                        className="task-count-controls"
+                        role="group"
+                        aria-label={`Task count in ${task.countUnit || 'reps'}`}
+                      >
+                        <button
+                          type="button"
+                          className="task-count-step"
+                          onClick={() => adjustTaskCount(task, -1)}
+                          disabled={(task.currentCount || 0) <= 0}
+                          title="Decrease count"
+                        >
+                          −
+                        </button>
+                        <span className="task-count-readout font-mono">
+                          {task.currentCount || 0}
+                          <span className="task-count-total">/{task.targetCount}</span>
+                          <span className="task-count-unit-text">{task.countUnit || 'reps'}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="task-count-step"
+                          onClick={() => adjustTaskCount(task, 1)}
+                          disabled={(task.currentCount || 0) >= task.targetCount}
+                          title="Increase count"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
 
                     {onFocusTask && !task.completed && (
                       <button
@@ -750,7 +829,7 @@ export function TaskManager({
                                 </span>
                               )}
                               <span className={`prio-pill ${t.priority}`}>
-                                {t.priority.toUpperCase()}
+                                {t.priority.charAt(0).toUpperCase() + t.priority.slice(1)}
                               </span>
                             </div>
                           </div>

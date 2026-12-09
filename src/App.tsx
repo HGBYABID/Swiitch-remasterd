@@ -7,6 +7,7 @@ import {
   AmbientSoundPreferences,
   TaskItem,
   MindMapData,
+  NoteItem,
 } from "./types";
 import { audioEngine } from "./audioEngine";
 import {
@@ -28,6 +29,7 @@ import { CinematicFocus } from "./components/CinematicFocus";
 import { ScientificCalculator } from "./components/ScientificCalculator";
 import { TaskManager } from "./components/TaskManager";
 import { MindMapStudio } from "./components/MindMapStudio";
+import { NotesStudio } from "./components/NotesStudio";
 import { LyricsPanel } from "./components/LyricsPanel";
 import { GoalManager } from "./components/GoalManager";
 import { NamidaPlayer } from "./components/NamidaPlayer";
@@ -46,6 +48,7 @@ import { useTimers } from "./hooks/useTimers";
 import { useStudyPersistence } from "./hooks/useStudyPersistence";
 import { useSyncEngine } from "./hooks/useSyncEngine";
 import { useWorkspaceBackup } from "./hooks/useWorkspaceBackup";
+import { mergeImportedNotes } from "./utils/markdownNotes";
 
 import switchHumanSound from "./assets/switch.mp3";
 import switchHollowSound from "./assets/switch_zangetsu.mp3";
@@ -112,6 +115,8 @@ export default function App() {
   );
   const mindMaps = useStudyStore((state) => state.mindMaps);
   const setMindMaps = useStudyStore((state) => state.setMindMaps);
+  const notes = useStudyStore((state) => state.notes);
+  const setNotes = useStudyStore((state) => state.setNotes);
   const songPlayRecords = useStudyStore((state) => state.songPlayRecords);
   const setSongPlayRecords = useStudyStore(
     (state) => state.setSongPlayRecords,
@@ -376,6 +381,8 @@ export default function App() {
           ...copy[idx],
           playCount: copy[idx].playCount + 1,
           lastPlayed: Date.now(),
+          genre: copy[idx].genre || song.genre,
+          source: copy[idx].source || song.source || "local",
         };
         return copy;
       }
@@ -388,6 +395,8 @@ export default function App() {
           playCount: 1,
           totalListenSeconds: 0,
           lastPlayed: Date.now(),
+          genre: song.genre,
+          source: song.source || "local",
         },
       ];
     });
@@ -417,6 +426,8 @@ export default function App() {
           ...copy[idx],
           totalListenSeconds: copy[idx].totalListenSeconds + seconds,
           lastPlayed: Date.now(),
+          genre: copy[idx].genre || song.genre,
+          source: copy[idx].source || song.source || "local",
         };
         return copy;
       }
@@ -717,6 +728,12 @@ export default function App() {
             ...t,
             completed,
             completedAt: completed ? Date.now() : undefined,
+            currentCount:
+              typeof t.targetCount === "number" && t.targetCount > 0
+                ? completed
+                  ? t.targetCount
+                  : 0
+                : t.currentCount,
           };
         }
         return t;
@@ -762,8 +779,23 @@ export default function App() {
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
   };
 
-  const handleUpdateTask = (updated: TaskItem) => {
-    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+  const handleChangeTaskCount = (taskId: string, delta: number) => {
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId || !t.targetCount) return t;
+        const next = Math.min(
+          t.targetCount,
+          Math.max(0, (t.currentCount || 0) + delta),
+        );
+        const done = next >= t.targetCount;
+        return {
+          ...t,
+          currentCount: next,
+          completed: done,
+          completedAt: done ? t.completedAt || Date.now() : undefined,
+        };
+      }),
+    );
   };
 
   // Real Mind Map Handlers (Requirement 6)
@@ -781,6 +813,39 @@ export default function App() {
 
   const handleDeleteMindMap = (mapId: string) => {
     setMindMaps((prev) => prev.filter((m) => m.id !== mapId));
+  };
+
+  const handleCreateNote = (): NoteItem => {
+    const now = Date.now();
+    const note: NoteItem = {
+      id: `note_${now}_${Math.random().toString(36).slice(2, 8)}`,
+      title: "Untitled note",
+      body: "",
+      tags: [],
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setNotes((prev) => [note, ...prev]);
+    return note;
+  };
+
+  const handleUpdateNote = (note: NoteItem) => {
+    setNotes((prev) => prev.map((entry) => (entry.id === note.id ? note : entry)));
+  };
+
+  const handleDeleteNote = (id: string) => {
+    setNotes((prev) => prev.filter((note) => note.id !== id));
+  };
+
+  const handleImportNotes = (imported: NoteItem[]) => {
+    const merged = mergeImportedNotes(notes, imported);
+    setNotes(merged.notes);
+    return {
+      added: merged.added,
+      updated: merged.updated,
+      skipped: merged.skipped,
+    };
   };
 
   return (
@@ -934,7 +999,7 @@ export default function App() {
               onAddTask={handleAddTask}
               onToggleTask={handleToggleTask}
               onDeleteTask={handleDeleteTask}
-              onUpdateTask={handleUpdateTask}
+              onChangeTaskCount={handleChangeTaskCount}
               onFocusTask={handleFocusTask}
             />
           )}
@@ -965,6 +1030,17 @@ export default function App() {
               subjects={subjects}
               onSaveMindMap={handleSaveMindMap}
               onDeleteMindMap={handleDeleteMindMap}
+            />
+          )}
+
+          {activeTab === "notes" && (
+            <NotesStudio
+              notes={notes}
+              onCreateNote={handleCreateNote}
+              onUpdateNote={handleUpdateNote}
+              onDeleteNote={handleDeleteNote}
+              onImportNotes={handleImportNotes}
+              onShowNotice={showNotice}
             />
           )}
 
@@ -1055,10 +1131,13 @@ export default function App() {
                   sizeFormatted: "Online Stream",
                   extension: "MP3",
                   mtime: Date.now(),
+                  genre: track.genre,
+                  source: track.source,
                 };
                 void playDirectSongItem(streamSong);
               }}
               localSongs={songs}
+              songPlayRecords={songPlayRecords}
               onRefreshLocalSongs={() => {
                 void loadSongs();
               }}
@@ -1163,6 +1242,7 @@ export default function App() {
           tasks: tasks.length,
           goals: goals.length,
           mindMaps: mindMaps.length,
+          notes: notes.length,
         }}
         initialTab={preferencesTab}
         onSyncNow={syncNow}

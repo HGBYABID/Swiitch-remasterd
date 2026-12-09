@@ -313,6 +313,35 @@ export function createWebMusicApi(): MusicAPI {
       return defaultName
     },
 
+    exportNotesFolder: async (notes: Array<{ filename: string; content: string }>) => {
+      if (notes.length === 0 || notes.length > 50) return null
+      for (const note of notes) {
+        const blob = new Blob([note.content], { type: 'text/markdown;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = note.filename
+        anchor.click()
+        URL.revokeObjectURL(url)
+        await new Promise((resolve) => window.setTimeout(resolve, 120))
+      }
+      return 'your downloads folder'
+    },
+
+    importNotesFolder: async () => {
+      const files = await pickFiles('.md,.markdown,.txt,text/markdown,text/plain', true)
+      const out: Array<{ name: string; content: string; modified: number }> = []
+      for (const file of files.slice(0, 200)) {
+        if (file.size > 1_000_000) continue
+        out.push({
+          name: file.name,
+          content: await file.text(),
+          modified: file.lastModified || Date.now()
+        })
+      }
+      return out.length > 0 ? out : null
+    },
+
     setWindowTitle: async (title: string) => {
       if (typeof document !== 'undefined') {
         document.title = title

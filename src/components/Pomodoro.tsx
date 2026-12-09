@@ -406,7 +406,7 @@ export function Pomodoro({
             {timeFormatted}
           </span>
           <span className="pomo-status-tag">
-            {mode === 'focus' ? (isRunning ? 'IN DEEP FOCUS' : 'READY TO FOCUS') : 'RECHARGE BREAK'}
+            {mode === 'focus' ? (isRunning ? 'In deep focus' : 'Ready to focus') : 'On a break'}
           </span>
 
           {!isRunning && mode === 'focus' && (

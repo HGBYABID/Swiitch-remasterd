@@ -191,7 +191,7 @@ export function Stopwatch({
         </div>
 
         <span className="stopwatch-status-label">
-          {isRunning ? 'RECORDING STUDY TIME' : elapsedMs > 0 ? 'TIMER PAUSED' : 'READY TO RECORD'}
+          {isRunning ? 'Recording study time' : elapsedMs > 0 ? 'Timer paused' : 'Ready to record'}
         </span>
 
         {/* Center Counting Screen Controls: Reset, Start, Lap */}

@@ -28,6 +28,7 @@ const FOCUS_TABS: Array<{ id: AppTab; label: string }> = [
 const PLAN_TABS: Array<{ id: AppTab; label: string }> = [
   { id: 'tasks', label: 'Tasks' },
   { id: 'goals', label: 'Goals' },
+  { id: 'notes', label: 'Notes' },
   { id: 'forest', label: 'Forest' }
 ]
 

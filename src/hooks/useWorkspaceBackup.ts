@@ -43,6 +43,7 @@ export function useWorkspaceBackup({ onVolumeChange }: WorkspaceBackupOptions) {
         tasks: study.tasks,
         goals: study.goals,
         mindMaps: study.mindMaps,
+        notes: study.notes,
         songPlayRecords: study.songPlayRecords,
         activityLogs: study.activityLogs,
         tombstones: Object.values(study.tombstones),
@@ -132,6 +133,9 @@ export function useWorkspaceBackup({ onVolumeChange }: WorkspaceBackupOptions) {
     }
     if (Array.isArray(d.mindMaps)) {
       study.setMindMaps((prev) => mergeById(prev, d.mindMaps))
+    }
+    if (Array.isArray(d.notes)) {
+      study.setNotes((prev) => mergeById(prev, d.notes))
     }
     if (Array.isArray(d.customThemes)) {
       study.setCustomThemes((prev) => mergeById(prev, d.customThemes))

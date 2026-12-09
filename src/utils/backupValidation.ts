@@ -29,6 +29,7 @@ const ARRAY_LIMITS: Record<string, number> = {
   tasks: 10_000,
   goals: 5_000,
   mindMaps: 1_000,
+  notes: 2_000,
   songPlayRecords: 5_000,
   activityLogs: 500,
   favorites: 10_000,
@@ -269,6 +270,9 @@ function validateTasks(items: unknown[]): UnknownRecord[] {
     readString(record, 'endTime', 16)
     readNumber(record, 'completedAt', { min: 0, max: 1e15 })
     readNumber(record, 'loggedMinutes', { min: 0, max: 1e7 })
+    readNumber(record, 'targetCount', { min: 1, max: 1e6 })
+    readNumber(record, 'currentCount', { min: 0, max: 1e6 })
+    readString(record, 'countUnit', 40)
     return record
   })
 }
@@ -329,6 +333,7 @@ function validateMindMaps(items: unknown[]): UnknownRecord[] {
 }
 
 function validateSongPlayRecords(items: unknown[]): UnknownRecord[] {
+  const sources = ['itunes', 'archive', 'youtube', 'open', 'local'] as const
   return items.map((item, index) => {
     const record = requireRecord(item, `Play record ${index + 1}`)
     readString(record, 'songId', MAX_SONG_ID_LENGTH, true)
@@ -337,6 +342,28 @@ function validateSongPlayRecords(items: unknown[]): UnknownRecord[] {
     readNumber(record, 'playCount', { required: true, min: 0, max: 1e9 })
     readNumber(record, 'totalListenSeconds', { required: true, min: 0, max: 1e15 })
     readNumber(record, 'lastPlayed', { required: true, min: 0, max: 1e15 })
+    readString(record, 'genre', 120)
+    readEnum(record, 'source', sources)
+    return record
+  })
+}
+
+function validateNotes(items: unknown[]): UnknownRecord[] {
+  return items.map((item, index) => {
+    const record = requireRecord(item, `Note ${index + 1}`)
+    requireId(record)
+    readString(record, 'title', 500, true)
+    record.body = readString(record, 'body', 50_000) ?? ''
+    const tags = record.tags === undefined ? [] : requireArray(record.tags, 'Note tags', 50)
+    record.tags = tags.map((tag) => {
+      if (typeof tag !== 'string') {
+        throw new BackupValidationError('Note tags must be text.')
+      }
+      return sanitizeString(tag, 100)
+    })
+    readBoolean(record, 'pinned')
+    readNumber(record, 'createdAt', { required: true, min: 0, max: 1e15 })
+    readNumber(record, 'updatedAt', { min: 0, max: 1e15 })
     return record
   })
 }
@@ -462,6 +489,7 @@ function validateTombstones(items: unknown[]): UnknownRecord[] {
     'task',
     'goal',
     'mindmap',
+    'note',
     'activity',
     'songPlay',
     'customTheme'
@@ -521,6 +549,9 @@ export function validateWorkspaceBackup(raw: unknown): BackupValidationResult {
       data.mindMaps = validateMindMaps(
         requireArray(data.mindMaps, 'Mind maps', ARRAY_LIMITS.mindMaps)
       )
+    }
+    if (data.notes !== undefined) {
+      data.notes = validateNotes(requireArray(data.notes, 'Notes', ARRAY_LIMITS.notes))
     }
     if (data.songPlayRecords !== undefined) {
       data.songPlayRecords = validateSongPlayRecords(

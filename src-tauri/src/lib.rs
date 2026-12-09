@@ -65,6 +65,21 @@ pub struct LyricsItem {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteExportFile {
+    pub filename: String,
+    pub content: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedNoteFile {
+    pub name: String,
+    pub content: String,
+    pub modified: u64,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct SaveRemixResponse {
     pub success: bool,
     #[serde(rename = "filePath")]
@@ -1462,6 +1477,226 @@ async fn save_text_file(default_name: String, content: String) -> Option<String>
     .ok()?
 }
 
+const MAX_NOTE_BYTES: usize = 200_000;
+const MAX_NOTE_FILES: usize = 2_000;
+const MAX_NOTE_TOTAL_BYTES: usize = 30 * 1024 * 1024;
+
+/// Writes Markdown notes into a `Switch Notes` subfolder of a user-selected
+/// directory. Existing files are never overwritten: a numeric suffix is added
+/// instead, so exporting twice cannot clobber vault content.
+#[tauri::command]
+async fn export_notes_folder(notes: Vec<NoteExportFile>) -> Option<String> {
+    if notes.is_empty() || notes.len() > MAX_NOTE_FILES {
+        return None;
+    }
+
+    let mut total_bytes = 0usize;
+    for note in &notes {
+        if note.content.len() > MAX_NOTE_BYTES {
+            return None;
+        }
+        total_bytes = total_bytes.saturating_add(note.content.len());
+        if total_bytes > MAX_NOTE_TOTAL_BYTES {
+            return None;
+        }
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let initial = format!("{}/", get_home_dir());
+        let filename_arg = format!("--filename={}", initial);
+
+        let target = run_picker_command(
+            &[
+                "--file-selection",
+                "--directory",
+                "--title=Select Notes Export Folder",
+                &filename_arg,
+            ],
+            &[
+                "--getexistingdirectory",
+                &initial,
+                "--title",
+                "Select Notes Export Folder",
+            ],
+        )?;
+
+        let target_path = PathBuf::from(&target);
+        if !target_path.is_dir() {
+            return None;
+        }
+
+        let export_dir = target_path.join("Switch Notes");
+        fs::create_dir_all(&export_dir).ok()?;
+        let mut used_names: Vec<String> = Vec::new();
+        let mut written = 0usize;
+
+        for note in notes {
+            let base = Path::new(&note.filename)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("Untitled note.md");
+            let safe = security::sanitize_filename_component(base);
+            let safe = safe.trim_end_matches(".md").trim();
+            let stem = if safe.is_empty() { "Untitled note" } else { safe };
+
+            let mut candidate = format!("{}.md", stem);
+            let mut suffix = 2usize;
+            while used_names
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(&candidate))
+                || export_dir.join(&candidate).exists()
+            {
+                candidate = format!("{} ({}).md", stem, suffix);
+                suffix += 1;
+                if suffix > 10_000 {
+                    break;
+                }
+            }
+
+            let path = export_dir.join(&candidate);
+            if !path.starts_with(&export_dir) {
+                continue;
+            }
+            if fs::write(&path, note.content.as_bytes()).is_ok() {
+                used_names.push(candidate);
+                written += 1;
+            }
+        }
+
+        if written == 0 {
+            None
+        } else {
+            Some(export_dir.to_string_lossy().to_string())
+        }
+    })
+    .await
+    .ok()?
+}
+
+fn collect_markdown_files(
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<ImportedNoteFile>,
+    total_bytes: &mut usize,
+) {
+    if depth > 4 || out.len() >= MAX_NOTE_FILES || *total_bytes >= MAX_NOTE_TOTAL_BYTES {
+        return;
+    }
+
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return,
+    };
+
+    for entry in entries.flatten() {
+        if out.len() >= MAX_NOTE_FILES || *total_bytes >= MAX_NOTE_TOTAL_BYTES {
+            return;
+        }
+
+        let path = entry.path();
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(_) => continue,
+        };
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("")
+            .to_string();
+
+        if metadata.is_dir() {
+            if name.starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            collect_markdown_files(&path, depth + 1, out, total_bytes);
+            continue;
+        }
+
+        if !metadata.is_file() || name.starts_with('.') {
+            continue;
+        }
+
+        let extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !matches!(extension.as_str(), "md" | "markdown" | "txt") {
+            continue;
+        }
+        if metadata.len() > MAX_NOTE_BYTES as u64 {
+            continue;
+        }
+        if *total_bytes + metadata.len() as usize > MAX_NOTE_TOTAL_BYTES {
+            return;
+        }
+
+        let content = match fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(_) => continue,
+        };
+        *total_bytes = (*total_bytes).saturating_add(content.len());
+
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_millis() as u64)
+            .unwrap_or(0);
+
+        out.push(ImportedNoteFile {
+            name,
+            content,
+            modified,
+        });
+    }
+}
+
+/// Reads Markdown files from a user-selected folder (bounded depth, count,
+/// and size). Hidden folders such as `.obsidian` are skipped.
+#[tauri::command]
+async fn import_notes_folder() -> Option<Vec<ImportedNoteFile>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let initial = format!("{}/", get_home_dir());
+        let filename_arg = format!("--filename={}", initial);
+
+        let target = run_picker_command(
+            &[
+                "--file-selection",
+                "--directory",
+                "--title=Select Notes Folder to Import",
+                &filename_arg,
+            ],
+            &[
+                "--getexistingdirectory",
+                &initial,
+                "--title",
+                "Select Notes Folder to Import",
+            ],
+        )?;
+
+        let root = PathBuf::from(&target);
+        if !root.is_dir() {
+            return None;
+        }
+
+        let mut notes: Vec<ImportedNoteFile> = Vec::new();
+        let mut total_bytes = 0usize;
+        collect_markdown_files(&root, 0, &mut notes, &mut total_bytes);
+        if notes.is_empty() {
+            None
+        } else {
+            Some(notes)
+        }
+    })
+    .await
+    .ok()?
+}
+
 #[tauri::command]
 fn set_window_title(window: tauri::Window, title: String) {
     let _ = window.set_title(&title);
@@ -2569,6 +2804,8 @@ pub fn run() {
         get_local_lyrics,
         select_lyrics_file,
         save_text_file,
+        export_notes_folder,
+        import_notes_folder,
         set_window_title,
         send_desktop_notification,
         get_user_profile,
@@ -2605,4 +2842,104 @@ pub fn run() {
     builder
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod note_import_tests {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn temp_root(label: &str) -> PathBuf {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!(
+            "switch-notes-test-{}-{}-{}",
+            label,
+            std::process::id(),
+            stamp
+        ));
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn names(out: &[ImportedNoteFile]) -> Vec<String> {
+        let mut names: Vec<String> = out.iter().map(|note| note.name.clone()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn collects_supported_files_and_skips_hidden_and_unknown() {
+        let root = temp_root("collect");
+        fs::write(root.join("Alpha.md"), "# Alpha").unwrap();
+        fs::write(root.join("Beta.markdown"), "Beta").unwrap();
+        fs::write(root.join("Notes.txt"), "Notes").unwrap();
+        fs::write(root.join("image.png"), "png").unwrap();
+        fs::write(root.join(".hidden.md"), "hidden").unwrap();
+        let hidden_dir = root.join(".obsidian");
+        fs::create_dir_all(&hidden_dir).unwrap();
+        fs::write(hidden_dir.join("workspace.md"), "hidden dir").unwrap();
+
+        let mut out = Vec::new();
+        let mut total = 0usize;
+        collect_markdown_files(&root, 0, &mut out, &mut total);
+
+        assert_eq!(names(&out), vec!["Alpha.md", "Beta.markdown", "Notes.txt"]);
+        assert_eq!(total, "# Alpha".len() + "Beta".len() + "Notes".len());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn skips_files_over_the_size_cap() {
+        let root = temp_root("size");
+        fs::write(root.join("Big.md"), vec![b'a'; MAX_NOTE_BYTES + 1]).unwrap();
+        fs::write(root.join("Small.md"), "ok").unwrap();
+
+        let mut out = Vec::new();
+        let mut total = 0usize;
+        collect_markdown_files(&root, 0, &mut out, &mut total);
+
+        assert_eq!(names(&out), vec!["Small.md"]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn stops_beyond_depth_four() {
+        let root = temp_root("depth");
+        let deep_ok = root.join("a/b/c/d");
+        fs::create_dir_all(&deep_ok).unwrap();
+        fs::write(deep_ok.join("ok.md"), "ok").unwrap();
+        let too_deep = deep_ok.join("e");
+        fs::create_dir_all(&too_deep).unwrap();
+        fs::write(too_deep.join("deep.md"), "deep").unwrap();
+
+        let mut out = Vec::new();
+        let mut total = 0usize;
+        collect_markdown_files(&root, 0, &mut out, &mut total);
+
+        assert_eq!(names(&out), vec!["ok.md"]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skips_symlinked_files_and_directories() {
+        let root = temp_root("symlink");
+        let outside = temp_root("symlink-outside");
+        fs::write(outside.join("Outside.md"), "outside").unwrap();
+        std::os::unix::fs::symlink(outside.join("Outside.md"), root.join("Link.md")).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("LinkedDir")).unwrap();
+
+        let mut out = Vec::new();
+        let mut total = 0usize;
+        collect_markdown_files(&root, 0, &mut out, &mut total);
+
+        assert!(out.is_empty());
+        assert_eq!(total, 0);
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
+    }
 }

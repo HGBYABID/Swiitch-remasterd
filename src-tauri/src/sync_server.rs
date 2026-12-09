@@ -53,6 +53,7 @@ const ALLOWED_KINDS: &[&str] = &[
     "activity",
     "songPlay",
     "customTheme",
+    "note",
     "settings",
 ];
 

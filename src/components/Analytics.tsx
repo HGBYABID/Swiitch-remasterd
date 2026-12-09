@@ -1134,7 +1134,7 @@ export function Analytics({
                   className={`history-mode-btn ${historyModeFilter === mode ? 'active' : ''}`}
                   onClick={() => setHistoryModeFilter(mode)}
                 >
-                  {mode === 'all' ? 'All' : mode.toUpperCase()}
+                  {mode === 'all' ? 'All' : mode.charAt(0).toUpperCase() + mode.slice(1)}
                 </button>
               ))}
             </div>

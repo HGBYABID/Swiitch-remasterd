@@ -850,7 +850,7 @@ export function Forest({ trees, totalStudyMinutes, subjects = [] }: ForestProps)
                   style={{ backgroundColor: hoveredTree.tree.subjectColor }}
                 />
                 <span className="tooltip-species">
-                  {hoveredTree.tree.species.toUpperCase()} TREE
+                  {hoveredTree.tree.species.charAt(0).toUpperCase() + hoveredTree.tree.species.slice(1)} tree
                   {hoveredTree.tree.status === 'withered' ? ' (WITHERED)' : ''}
                 </span>
               </div>

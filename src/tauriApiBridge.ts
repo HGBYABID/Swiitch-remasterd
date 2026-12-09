@@ -266,6 +266,30 @@ export function setupTauriBridge() {
       }
     },
 
+    exportNotesFolder: async (
+      notes: Array<{ filename: string; content: string }>
+    ): Promise<string | null> => {
+      try {
+        return await invoke<string | null>('export_notes_folder', { notes })
+      } catch (err) {
+        console.error('Failed to export notes:', err)
+        return null
+      }
+    },
+
+    importNotesFolder: async (): Promise<
+      Array<{ name: string; content: string; modified: number }> | null
+    > => {
+      try {
+        return await invoke<Array<{ name: string; content: string; modified: number }> | null>(
+          'import_notes_folder'
+        )
+      } catch (err) {
+        console.error('Failed to import notes:', err)
+        return null
+      }
+    },
+
     setWindowTitle: async (title: string): Promise<void> => {
       try {
         await invoke('set_window_title', { title })

@@ -1,4 +1,5 @@
 import { GoalItem, TaskItem } from '../types'
+import { useStudyStore } from '../store/useStudyStore'
 import { TargetIcon, TasksIcon } from './Icons'
 
 interface FocusTargetSelectorProps {
@@ -22,6 +23,25 @@ export function FocusTargetSelector({
 }: FocusTargetSelectorProps) {
   const pendingTasks = tasks.filter((t) => !t.completed || t.id === selectedTaskId)
   const activeGoals = goals.filter((g) => !g.completed || g.id === selectedGoalId)
+  const selectedTask = tasks.find((t) => t.id === selectedTaskId)
+  const countTarget = selectedTask?.targetCount || 0
+
+  const updateSelectedTaskCount = (delta: number) => {
+    if (!selectedTask || !countTarget) return
+    useStudyStore.getState().setTasks((prev) =>
+      prev.map((task) => {
+        if (task.id !== selectedTask.id) return task
+        const next = Math.min(countTarget, Math.max(0, (task.currentCount || 0) + delta))
+        const done = next >= countTarget
+        return {
+          ...task,
+          currentCount: next,
+          completed: done,
+          completedAt: done ? task.completedAt || Date.now() : undefined
+        }
+      })
+    )
+  }
 
   if (!onSelectTask && !onSelectGoal) return null
   if (pendingTasks.length === 0 && activeGoals.length === 0) return null
@@ -85,6 +105,39 @@ export function FocusTargetSelector({
             ))}
           </select>
         </label>
+      )}
+
+      {selectedTask && countTarget > 0 && (
+        <div
+          className={`focus-count-control ${compact ? 'compact' : ''}`}
+          role="group"
+          aria-label="Task count"
+        >
+          <button
+            type="button"
+            className="focus-count-step"
+            onClick={() => updateSelectedTaskCount(-1)}
+            disabled={(selectedTask.currentCount || 0) <= 0}
+            title="Decrease count"
+          >
+            −
+          </button>
+          <span className="focus-count-readout">
+            <span className="font-mono">
+              {selectedTask.currentCount || 0}/{countTarget}
+            </span>{' '}
+            {selectedTask.countUnit || 'reps'}
+          </span>
+          <button
+            type="button"
+            className="focus-count-step"
+            onClick={() => updateSelectedTaskCount(1)}
+            disabled={(selectedTask.currentCount || 0) >= countTarget}
+            title="Increase count"
+          >
+            +
+          </button>
+        </div>
       )}
 
       {onSelectGoal && activeGoals.length > 0 && (

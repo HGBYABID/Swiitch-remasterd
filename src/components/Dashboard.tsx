@@ -133,12 +133,6 @@ export function Dashboard({
   }, [sessions, streakSettings])
   const streakDays = streakStats.currentStreak
 
-  const activePersonaName = userProfile
-    ? isHollowMode
-      ? userProfile.hollowName
-      : userProfile.humanName
-    : null
-
   const weeklyDaysData = useMemo(() => {
     const days: Array<{ label: string; dateStr: string; minutes: number }> = []
     const now = new Date()
@@ -207,14 +201,11 @@ export function Dashboard({
       {/* Compact Editorial Header */}
       <div className="overview-header-strip">
         <div>
-          <h1 className="overview-heading">
-            {activePersonaName
-              ? isHollowMode
-                ? `Hollow Lock-In · ${activePersonaName}`
-                : `Welcome back, ${activePersonaName}`
-              : 'Overview'}
-          </h1>
+          <h1 className="overview-heading">Overview</h1>
           <p className="overview-date-sub">
+            {userProfile
+              ? `${isHollowMode ? userProfile.hollowName : userProfile.humanName} · `
+              : ''}
             {readableDate} · {todayMinutes} / {goalMinutes}m daily target
           </p>
         </div>

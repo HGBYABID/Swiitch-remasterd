@@ -17,6 +17,7 @@ Switch combines structured focus timers, task/goal scheduling, a growing Focus F
 - **Pomodoro**, **Stopwatch**, **Countdown**, and **Cinema** focus modes.
 - Bind any focus session directly to a pending **Task** or **Goal** using the focus target selector, or click the play button next to a task on **Overview** or **Tasks** to jump straight into a sprint for it.
 - Track accumulated `loggedMinutes` per task, advance goal progress or mark tasks done right from the post-session completion banner, and plan time blocks on your daily schedule.
+- **Count-based tasks** track per-rep progress (for example 25 push-ups) and can be opened straight into a focus timer so elapsed time is recorded with the count.
 
 ### Focus Forest & Strict Focus Stakes
 - Every completed focus sprint plants a tree in your **Forest**.
@@ -26,6 +27,7 @@ Switch combines structured focus timers, task/goal scheduling, a growing Focus F
 ### Offline Ambience Mixer, Music Studio, Video Play & Cinema
 - **Sound & EQ** includes a multi-band equalizer plus an **Ambience** tab powered by an offline Web Audio synthesizer (`Brown Noise`, `Soft Air (Pink)`, `Gentle Rain`, `Warm Hearth`, and `40Hz Binaural`) with quick presets (`Rainy Study`, `Deep Brown + 40Hz`, `Cozy Hearth`).
 - **Library**, **Remix Lab**, **Discover**, **Video Play**, and **Cinema** let you play local audio, adjust speed/pitch/reverb, watch/download synced videos in-app, view synced lyrics, and focus inside a looping video backdrop with an integrated inline Ambience mixer.
+- **Discover** recommends genres and artists from your own play counts and listening time, with a day-seeded exploration slot so the suggestions stay local, deterministic, and varied.
 
 ### Embedded AI Workspace
 - **AI Workspace** hosts **Qwen** and **DeepSeek** side by side inside isolated HTTPS-only child webviews with a shared prompt bar, keeping your web sign-in session local to the desktop app.
@@ -35,8 +37,8 @@ Switch combines structured focus timers, task/goal scheduling, a growing Focus F
 - **Analytics**: Inspect `7D`, `30D`, `90D`, or `All Time` study output, Weekly Focus Target deltas, Human vs. Hollow output splits, a `12 Weeks` / `Full Year` consistency heatmap, and CSV export.
 
 ### Built-In Study Utilities & Local-First Data
-- **Mind Maps** studio, **Scientific Calculator** (with 2D/3D graph plotter), and **Subjects** manager.
-- **13 built-in visual themes** (including Obsidian, Amber, Nord, Academia, Gothic, Matrix, Cyberpunk, Synthwave) plus custom theme editing.
+- **Mind Maps** studio, **Notes** studio (Markdown editing, tags, pinning, search, and Obsidian-compatible frontmatter import/export), **Scientific Calculator** (with 2D/3D graph plotter), and **Subjects** manager.
+- **14 built-in visual themes** (including the default **Paper & Ink**, **Electric Lime**, Amber, Monochrome, Emerald, Nord, Sepia, Violet, Cobalt, Indigo, Orchid, Matrix, Cyan, and Synthwave) plus custom theme editing.
 - **Zero cloud lock-in**: Your data stays locally on your machine (`study_data.json` / `user_profile.json` + browser `localStorage`) with full JSON backup **Export / Import** in **Preferences**.
 
 ---
@@ -124,7 +126,7 @@ pnpm tauri build
    - Set your daily study goal (`1h`–`8h`) and optionally edit it anytime in **Preferences**.
 
 2. **Navigating the Workspace**
-   - Use the left sidebar to jump between **Overview**, **Pomodoro**, **Stopwatch**, **Countdown**, **Forest**, **Tasks**, **Goals**, **Mind Maps**, **Analytics**, **Library**, **Remix Lab**, **Cinema**, **Discover**, **Video Play**, **AI Workspace**, and **Calculator**.
+   - Use the left sidebar to jump between **Overview**, **Pomodoro**, **Stopwatch**, **Countdown**, **Forest**, **Tasks**, **Goals**, **Mind Maps**, **Notes**, **Analytics**, **Library**, **Remix Lab**, **Cinema**, **Discover**, **Video Play**, **AI Workspace**, and **Calculator**.
    - Click the active subject tag in the top bar (or **Subjects** in the sidebar) to add subjects and switch your current study category.
 
 3. **Running Focused Study Sessions**

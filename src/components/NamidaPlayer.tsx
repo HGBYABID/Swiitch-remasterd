@@ -3,7 +3,8 @@ import type {
   MusicSearchProvider,
   MusicSearchSource,
   OnlineMusicTrack,
-  SongItem
+  SongItem,
+  SongPlayRecord
 } from '../types'
 import {
   MUSIC_PROVIDERS,
@@ -13,6 +14,7 @@ import {
   searchInternetMusic,
   type TrackDownloadChoice
 } from '../utils/musicSearchService'
+import { buildListeningRecommendations } from '../utils/recommendations'
 import {
   PlayIcon,
   PauseIcon,
@@ -33,6 +35,7 @@ interface NamidaPlayerProps {
   onPlayOnlineTrack?: (track: OnlineMusicTrack) => void
   onOpenVideoPlay?: (track: OnlineMusicTrack) => void
   localSongs?: SongItem[]
+  songPlayRecords?: SongPlayRecord[]
   onRefreshLocalSongs?: () => void
   currentFolder?: string
   isHollowMode?: boolean
@@ -117,6 +120,7 @@ export function NamidaPlayer({
   onPlayOnlineTrack,
   onOpenVideoPlay,
   localSongs = [],
+  songPlayRecords = [],
   onRefreshLocalSongs,
   currentFolder,
   isHollowMode
@@ -321,6 +325,15 @@ export function NamidaPlayer({
     })
   }, [localSongs, searchQuery])
 
+  const recommendations = useMemo(
+    () => buildListeningRecommendations(songPlayRecords, 4),
+    [songPlayRecords]
+  )
+
+  const hasListeningData = songPlayRecords.some(
+    (record) => (record.playCount || 0) > 0 || (record.totalListenSeconds || 0) > 0
+  )
+
   /* ---------------------------------------------------------------------- */
   /*  Download                                                              */
   /* ---------------------------------------------------------------------- */
@@ -500,13 +513,13 @@ export function NamidaPlayer({
         }}
       />
 
-      {/* Clean Search Header */}
+      {/* Search Header */}
       <div className="namida-hero-banner">
         <div className="namida-hero-content">
-          <h2 className="namida-main-heading">Discover & Download</h2>
+          <h2 className="namida-main-heading">Discover</h2>
           <p className="namida-sub-desc">
-            Search iTunes previews, Archive.org full tracks, and YouTube videos in one place.
-            Play audio or video right here inside Switch, or download it for later.
+            Search iTunes previews, Archive.org full tracks, and YouTube. Play here or download
+            to your library.
           </p>
 
           <div className="namida-preset-tags">
@@ -528,11 +541,6 @@ export function NamidaPlayer({
         </div>
 
         <div className="namida-player-card">
-          <div className={`namida-vinyl-disc ${isPlaying ? 'spinning' : ''}`}>
-            <div className="namida-vinyl-center">
-              <MusicIcon size={20} color="var(--accent-primary)" />
-            </div>
-          </div>
           <div className="namida-current-info">
             <span className="namida-track-now-label">Now Playing</span>
             <h4 className="namida-track-title">{currentSong ? currentSong.title : 'Nothing playing'}</h4>
@@ -553,6 +561,38 @@ export function NamidaPlayer({
           </div>
         </div>
       </div>
+
+      {recommendations.length > 0 && (
+        <div className="discover-recommendations">
+          <div className="discover-rec-head">
+            <h3 className="discover-rec-title">
+              {hasListeningData ? 'From your listening' : 'Explore'}
+            </h3>
+            <span className="discover-rec-note">
+              {hasListeningData
+                ? 'Play counts and listening time on this device'
+                : 'No play history yet'}
+            </span>
+          </div>
+          <div className="discover-rec-row">
+            {recommendations.map((rec) => (
+              <button
+                key={rec.id}
+                type="button"
+                className={`discover-rec-card ${rec.kind}`}
+                onClick={() => {
+                  setActiveTab('search')
+                  setSearchQuery(rec.query)
+                  void runSearch(rec.query, sourceMode)
+                }}
+              >
+                <span className="discover-rec-label">{rec.label}</span>
+                <span className="discover-rec-reason">{rec.reason}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Search Bar, Source Selector & Nav Tabs */}
       <div className="namida-controls-bar">

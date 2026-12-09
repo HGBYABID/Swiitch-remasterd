@@ -280,7 +280,7 @@ export function CountdownTimer({
             {timeFormatted}
           </span>
           <span className="pomo-status-tag">
-            {isRunning ? 'COUNTDOWN IN PROGRESS' : 'COUNTDOWN TIMER'}
+            {isRunning ? 'Countdown running' : 'Countdown timer'}
           </span>
           {!isRunning && <span className="click-to-edit-tag">✎ Click to adjust</span>}
         </div>

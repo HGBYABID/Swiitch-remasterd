@@ -20,6 +20,7 @@ import {
 import type {
   GoalItem,
   MindMapData,
+  NoteItem,
   PlantedTree,
   SongPlayRecord,
   StudySession,
@@ -66,6 +67,7 @@ export function useStudyPersistence() {
   )
   const streakSettings = useStudyStore((state) => state.streakSettings)
   const mindMaps = useStudyStore((state) => state.mindMaps)
+  const notes = useStudyStore((state) => state.notes)
   const songPlayRecords = useStudyStore((state) => state.songPlayRecords)
   const activityLogs = useStudyStore((state) => state.activityLogs)
   const tombstones = useStudyStore((state) => state.tombstones)
@@ -353,6 +355,13 @@ export function useStudyPersistence() {
                   )
                 )
             }
+            if (Array.isArray(studyData.notes)) {
+              useStudyStore
+                .getState()
+                .setNotes(
+                  normalizeSyncCollection<NoteItem>('note', studyData.notes)
+                )
+            }
             if (Array.isArray(studyData.songPlayRecords)) {
               useStudyStore
                 .getState()
@@ -514,6 +523,7 @@ export function useStudyPersistence() {
         localStorage.setItem('study_tasks', JSON.stringify(tasks))
         localStorage.setItem('study_goals_data', JSON.stringify(goals))
         localStorage.setItem('study_mindmaps', JSON.stringify(mindMaps))
+        localStorage.setItem('study_notes', JSON.stringify(notes))
         localStorage.setItem(
           'study_song_play_records',
           JSON.stringify(songPlayRecords)
@@ -562,6 +572,7 @@ export function useStudyPersistence() {
           tasks,
           goals,
           mindMaps,
+          notes,
           songPlayRecords,
           activityLogs,
           tombstones: Object.values(tombstones),
@@ -604,6 +615,7 @@ export function useStudyPersistence() {
     tasks,
     goals,
     mindMaps,
+    notes,
     songPlayRecords,
     activityLogs,
     tombstones,

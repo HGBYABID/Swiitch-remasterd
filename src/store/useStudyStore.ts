@@ -4,6 +4,7 @@ import type {
   GoalItem,
   LayoutSettings,
   MindMapData,
+  NoteItem,
   PlantedTree,
   SongPlayRecord,
   StreakSettings,
@@ -216,6 +217,7 @@ interface StudyState {
   activeGoalId: string
   lastCompletedPrompt: LastCompletedPrompt | null
   mindMaps: MindMapData[]
+  notes: NoteItem[]
   songPlayRecords: SongPlayRecord[]
   activityLogs: UserActivityLog[]
   userProfile: UserProfile | null
@@ -248,6 +250,7 @@ interface StudyState {
   setActiveGoalId: Setter<string>
   setLastCompletedPrompt: Setter<LastCompletedPrompt | null>
   setMindMaps: Setter<MindMapData[]>
+  setNotes: Setter<NoteItem[]>
   setSongPlayRecords: Setter<SongPlayRecord[]>
   setActivityLogs: Setter<UserActivityLog[]>
   setUserProfile: Setter<UserProfile | null>
@@ -333,6 +336,7 @@ export const useStudyStore = create<StudyState>((set) => ({
   activeGoalId: '',
   lastCompletedPrompt: null,
   mindMaps: readJson<MindMapData[]>('study_mindmaps', []),
+  notes: readJson<NoteItem[]>('study_notes', []),
   songPlayRecords: readJson<SongPlayRecord[]>('study_song_play_records', []),
   activityLogs: readJson<UserActivityLog[]>('study_activity_logs', []),
   userProfile: null,
@@ -440,6 +444,7 @@ export const useStudyStore = create<StudyState>((set) => ({
     })),
   setMindMaps: (value) =>
     updateStampedCollection(set, 'mindMaps', 'mindmap', value),
+  setNotes: (value) => updateStampedCollection(set, 'notes', 'note', value),
   setSongPlayRecords: (value) =>
     updateStampedCollection(set, 'songPlayRecords', 'songPlay', value),
   setActivityLogs: (value) =>
@@ -477,6 +482,7 @@ export const useStudyStore = create<StudyState>((set) => ({
       tasks: snapshot.tasks,
       goals: snapshot.goals,
       mindMaps: snapshot.mindMaps,
+      notes: snapshot.notes,
       activityLogs: snapshot.activityLogs,
       songPlayRecords: snapshot.songPlayRecords,
       customThemes: snapshot.customThemes,
