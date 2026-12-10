@@ -10,6 +10,36 @@ interface AudioEngineCallbacks {
   onListeningTick?: (song: SongItem, seconds: number) => void
 }
 
+const READY_TIMEOUT_MS = 8000
+const SWITCH_FADE_SECONDS = 0.05
+const START_FADE_SECONDS = 0.12
+
+interface ActivePlayback {
+  token: number
+  song: SongItem
+  url: string
+}
+
+interface PlayAttempt {
+  status: 'started' | 'stale' | 'failed'
+  code?: number
+  playError?: unknown
+  detail?: string
+}
+
+type FallbackAttempt = PlayAttempt | { status: 'not-attempted' }
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+const errorName = (error: unknown) =>
+  (error as { name?: string } | null | undefined)?.name
+
+const errorMessage = (error: unknown) => {
+  if (error instanceof Error && error.message) return error.message
+  if (typeof error === 'string' && error) return error
+  return 'Unknown error'
+}
+
 export function applyRateAndPitch(
   el: HTMLAudioElement,
   rate: number,
@@ -34,6 +64,14 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks = {}) {
   const lastTimeTickRef = useRef(0)
   const callbacksRef = useRef(callbacks)
   callbacksRef.current = callbacks
+
+  // Every playback request gets a token. Only the newest request may change
+  // isPlaying/audioError or start audio; events from superseded sources are
+  // ignored instead of surfacing stale "Unable to decode" errors.
+  const playTokenRef = useRef(0)
+  const activePlaybackRef = useRef<ActivePlayback | null>(null)
+  const startInFlightRef = useRef(false)
+  const transcodeAttemptedRef = useRef<number | null>(null)
 
   const songs = useMusicStore((state) => state.songs)
   const currentFolder = useMusicStore((state) => state.currentFolder)
@@ -69,54 +107,305 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks = {}) {
     el.volume = audioEngine.hasActiveGraph() ? 1 : targetVol
   }, [])
 
-  const startAudioElementPlayback = useCallback(
-    async (song: SongItem) => {
-      useMusicStore.getState().setAudioError(null)
-      await ensureAudioEngineInit()
+  /** Push the store's volume, mute and rate values onto the element. */
+  const syncElementSettings = useCallback((el: HTMLAudioElement) => {
+    const state = useMusicStore.getState()
+    const targetVol = state.isMuted ? 0 : state.volume
+    audioEngine.setMasterVolume(targetVol)
+    el.muted = state.isMuted
+    el.volume = audioEngine.hasActiveGraph() ? 1 : targetVol
+    applyRateAndPitch(el, state.playbackRate, state.preservesPitch)
+  }, [])
+
+  const resolveSongUrl = useCallback(async (song: SongItem) => {
+    let playUrl = song.url
+    if (
+      playUrl.startsWith('media://') &&
+      song.path &&
+      window.api?.resolveMediaUrl
+    ) {
+      playUrl = await window.api.resolveMediaUrl(song.path)
+    } else if (
+      (playUrl.startsWith('https://') || playUrl.startsWith('http://')) &&
+      !playUrl.startsWith('http://127.0.0.1') &&
+      window.api?.proxyMediaUrl
+    ) {
+      playUrl = await window.api.proxyMediaUrl(playUrl)
+    }
+    return playUrl
+  }, [])
+
+  /**
+   * Resolve once the element can play the current source. Waiting for
+   * `canplay` (instead of calling play() straight after setting src) avoids
+   * WebKit's AbortError when tracks are switched quickly.
+   */
+  const waitUntilPlayable = useCallback(
+    (el: HTMLAudioElement, token: number, timeoutMs: number) =>
+      new Promise<'ready' | 'error' | 'timeout' | 'stale'>((resolve) => {
+        if (token !== playTokenRef.current) {
+          resolve('stale')
+          return
+        }
+        if (el.error) {
+          resolve('error')
+          return
+        }
+        if (el.readyState >= 3) {
+          resolve('ready')
+          return
+        }
+
+        let settled = false
+        let timer = 0
+        const finish = (result: 'ready' | 'error' | 'timeout' | 'stale') => {
+          if (settled) return
+          settled = true
+          window.clearTimeout(timer)
+          el.removeEventListener('canplay', onCanPlay)
+          el.removeEventListener('error', onError)
+          resolve(result)
+        }
+        const onCanPlay = () => {
+          finish(token === playTokenRef.current ? 'ready' : 'stale')
+        }
+        const onError = () => finish('error')
+        timer = window.setTimeout(
+          () =>
+            finish(token === playTokenRef.current ? 'timeout' : 'stale'),
+          timeoutMs
+        )
+
+        el.addEventListener('canplay', onCanPlay)
+        el.addEventListener('error', onError)
+      }),
+    []
+  )
+
+  /**
+   * Load one URL and start playback. Returns whether this request is still the
+   * newest one, so callers never let a superseded load touch playback state.
+   */
+  const loadAndPlay = useCallback(
+    async (
+      token: number,
+      song: SongItem,
+      playUrl: string
+    ): Promise<PlayAttempt> => {
       const el = audioRef.current
-      if (!el) return
+      if (!el || token !== playTokenRef.current) return { status: 'stale' }
 
-      let playUrl = song.url
-      if (
-        playUrl.startsWith('media://') &&
-        song.path &&
-        window.api?.resolveMediaUrl
-      ) {
-        playUrl = await window.api.resolveMediaUrl(song.path)
-      } else if (
-        (playUrl.startsWith('https://') || playUrl.startsWith('http://')) &&
-        !playUrl.startsWith('http://127.0.0.1') &&
-        window.api?.proxyMediaUrl
-      ) {
-        playUrl = await window.api.proxyMediaUrl(playUrl)
+      activePlaybackRef.current = { token, song, url: playUrl }
+
+      // Fade out the previous track before the source swap, not after.
+      if (!el.paused) {
+        await audioEngine.fadeOut(SWITCH_FADE_SECONDS)
+        if (token !== playTokenRef.current) return { status: 'stale' }
+        el.pause()
+      } else {
+        audioEngine.holdSilent()
       }
 
-      if (el.src !== playUrl) {
+      syncElementSettings(el)
+
+      if (el.src !== playUrl || el.error) {
         el.src = playUrl
+        el.load()
+        const store = useMusicStore.getState()
+        store.setCurrentTime(0)
+        store.setDuration(0)
+      } else if (el.ended) {
+        // Replaying the track that just finished must start at the beginning.
+        el.currentTime = 0
+        useMusicStore.getState().setCurrentTime(0)
       }
 
-      const state = useMusicStore.getState()
-      const targetVol = state.isMuted ? 0 : state.volume
-      audioEngine.setMasterVolume(targetVol)
-      el.muted = state.isMuted
-      el.volume = audioEngine.hasActiveGraph() ? 1 : targetVol
-      applyRateAndPitch(el, state.playbackRate, state.preservesPitch)
+      syncElementSettings(el)
 
+      const readiness = await waitUntilPlayable(el, token, READY_TIMEOUT_MS)
+      if (readiness === 'stale' || token !== playTokenRef.current) {
+        return { status: 'stale' }
+      }
+      if (readiness === 'error') {
+        return { status: 'failed', code: el.error?.code ?? 0 }
+      }
+
+      let playError: unknown = null
       try {
         await el.play()
-        useMusicStore.getState().setIsPlaying(true)
-      } catch (err: any) {
-        console.warn('Playback error:', err)
-        const latest = useMusicStore.getState()
-        latest.setIsPlaying(false)
-        latest.setAudioError(
-          `Could not play "${song.title}": ${
-            err?.message || 'Unsupported format'
-          }`
-        )
+      } catch (error) {
+        playError = error
+        // A rapid switch can still abort the first play() call. If this
+        // request is still current, wait briefly and retry exactly once.
+        if (
+          errorName(error) === 'AbortError' &&
+          token === playTokenRef.current
+        ) {
+          await delay(120)
+          if (token !== playTokenRef.current) return { status: 'stale' }
+
+          const retryReadiness = await waitUntilPlayable(el, token, 2500)
+          if (retryReadiness === 'stale' || token !== playTokenRef.current) {
+            return { status: 'stale' }
+          }
+          if (retryReadiness === 'error') {
+            return { status: 'failed', code: el.error?.code ?? 0 }
+          }
+
+          try {
+            await el.play()
+            playError = null
+          } catch (retryError) {
+            playError = retryError
+          }
+        }
+      }
+
+      if (token !== playTokenRef.current) return { status: 'stale' }
+      if (!playError) return { status: 'started' }
+
+      return {
+        status: 'failed',
+        code: el.error?.code ?? 0,
+        playError
       }
     },
-    [ensureAudioEngineInit]
+    [syncElementSettings, waitUntilPlayable]
+  )
+
+  const reportPlaybackFailure = useCallback(
+    (song: SongItem, attempt: PlayAttempt) => {
+      if (attempt.status !== 'failed') return
+
+      const code = attempt.code ?? 0
+      // MEDIA_ERR_ABORTED only means a newer source replaced this one.
+      if (code === 1) return
+
+      const state = useMusicStore.getState()
+      state.setIsPlaying(false)
+      audioEngine.holdSilent()
+
+      let message: string
+      if (code === 2) {
+        message = `Could not load "${song.title}". The file may have moved, or the local media server stopped responding.`
+      } else if (code === 4) {
+        message = `Unable to decode "${song.title}". The file format is not supported by the built-in player.`
+      } else {
+        message = `Unable to decode "${song.title}". Check that the file exists and is supported.`
+      }
+      if (attempt.detail) message = `${message} ${attempt.detail}`
+      state.setAudioError(message)
+    },
+    []
+  )
+
+  /**
+   * Last-resort recovery for files WebKit genuinely cannot decode: convert
+   * them once with the bundled ffmpeg and play the cached MP3/WAV instead.
+   */
+  const attemptTranscodeFallback = useCallback(
+    async (
+      token: number,
+      song: SongItem,
+      code: number | undefined,
+      playError?: unknown
+    ): Promise<FallbackAttempt> => {
+      const prepare = window.api?.prepareAudioForPlayback
+      const canConvert =
+        (code === 3 || code === 4 || errorName(playError) === 'NotSupportedError') &&
+        Boolean(song.path) &&
+        !/^https?:/i.test(song.path) &&
+        Boolean(prepare) &&
+        transcodeAttemptedRef.current !== token
+
+      if (!canConvert || !prepare) return { status: 'not-attempted' }
+      transcodeAttemptedRef.current = token
+
+      try {
+        const preparedUrl = await prepare(song.path)
+        if (token !== playTokenRef.current) return { status: 'stale' }
+        if (!preparedUrl) {
+          return {
+            status: 'failed',
+            code,
+            playError,
+            detail: 'The converted file could not be created.'
+          }
+        }
+        return await loadAndPlay(token, song, preparedUrl)
+      } catch (error) {
+        if (token !== playTokenRef.current) return { status: 'stale' }
+        return {
+          status: 'failed',
+          code,
+          playError,
+          detail: `Converting the file failed: ${errorMessage(error)}`
+        }
+      }
+    },
+    [loadAndPlay]
+  )
+
+  const startAudioElementPlayback = useCallback(
+    async (song: SongItem) => {
+      const token = ++playTokenRef.current
+      startInFlightRef.current = true
+      transcodeAttemptedRef.current = null
+      useMusicStore.getState().setAudioError(null)
+
+      try {
+        await ensureAudioEngineInit()
+        if (token !== playTokenRef.current) return
+
+        const playUrl = await resolveSongUrl(song)
+        if (token !== playTokenRef.current) return
+
+        let attempt = await loadAndPlay(token, song, playUrl)
+        if (attempt.status === 'stale') return
+
+        if (attempt.status === 'failed') {
+          const fallback = await attemptTranscodeFallback(
+            token,
+            song,
+            attempt.code,
+            attempt.playError
+          )
+          if (fallback.status === 'stale') return
+          if (fallback.status !== 'not-attempted') attempt = fallback
+        }
+
+        if (token !== playTokenRef.current) return
+
+        if (attempt.status === 'started') {
+          const state = useMusicStore.getState()
+          state.setIsPlaying(true)
+          state.setAudioError(null)
+          callbacksRef.current.onSongPlay?.(song)
+          audioEngine.fadeIn(START_FADE_SECONDS)
+          return
+        }
+
+        reportPlaybackFailure(song, attempt)
+      } catch (error) {
+        if (token === playTokenRef.current) {
+          console.warn('Playback setup failed:', error)
+          reportPlaybackFailure(song, {
+            status: 'failed',
+            code: 0,
+            detail: errorMessage(error)
+          })
+        }
+      } finally {
+        if (token === playTokenRef.current) startInFlightRef.current = false
+      }
+    },
+    [
+      attemptTranscodeFallback,
+      ensureAudioEngineInit,
+      loadAndPlay,
+      reportPlaybackFailure,
+      resolveSongUrl
+    ]
   )
 
   const playSongAtIndex = useCallback(
@@ -125,7 +414,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks = {}) {
       if (index < 0 || index >= state.songs.length) return
       const song = state.songs[index]
       state.setCurrentSongIndex(index)
-      callbacksRef.current.onSongPlay?.(song)
       await startAudioElementPlayback(song)
     },
     [startAudioElementPlayback]
@@ -141,7 +429,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks = {}) {
       }
       state.setSongs([song, ...state.songs.filter((s) => s.id !== song.id)])
       state.setCurrentSongIndex(0)
-      callbacksRef.current.onSongPlay?.(song)
       await startAudioElementPlayback(song)
     },
     [playSongAtIndex, startAudioElementPlayback]
@@ -166,25 +453,52 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks = {}) {
     const el = audioRef.current
     if (!el) return
 
-    if (state.isPlaying) {
-      el.pause()
+    const latest = useMusicStore.getState()
+    if (latest.isPlaying) {
+      // Cancel any load still in flight, then pause without a click.
+      const pauseToken = ++playTokenRef.current
+      startInFlightRef.current = false
       useMusicStore.getState().setIsPlaying(false)
-    } else if (!el.src) {
-      await startAudioElementPlayback(current)
-    } else {
-      const latest = useMusicStore.getState()
-      applyRateAndPitch(el, latest.playbackRate, latest.preservesPitch)
-      try {
-        await el.play()
-        useMusicStore.getState().setIsPlaying(true)
-      } catch (e: any) {
-        console.warn('Play error:', e)
-        const failed = useMusicStore.getState()
-        failed.setIsPlaying(false)
-        failed.setAudioError(`Playback failed: ${e?.message || 'Error'}`)
-      }
+      await audioEngine.fadeOut(SWITCH_FADE_SECONDS)
+      if (pauseToken !== playTokenRef.current) return
+      el.pause()
+      return
     }
-  }, [ensureAudioEngineInit, playSongAtIndex, startAudioElementPlayback])
+
+    if (!el.src || el.readyState === 0) {
+      await startAudioElementPlayback(current)
+      return
+    }
+
+    // Invalidate a pause that is still fading out, then attach failure
+    // detection to the source the element actually holds.
+    const resumeToken = ++playTokenRef.current
+    activePlaybackRef.current = {
+      token: resumeToken,
+      song: current,
+      url: el.currentSrc || el.src
+    }
+
+    syncElementSettings(el)
+    try {
+      await el.play()
+      const playing = useMusicStore.getState()
+      playing.setIsPlaying(true)
+      playing.setAudioError(null)
+      audioEngine.fadeIn(0.06)
+    } catch (e: any) {
+      console.warn('Play error:', e)
+      const failed = useMusicStore.getState()
+      failed.setIsPlaying(false)
+      failed.setAudioError(`Playback failed: ${e?.message || 'Error'}`)
+      audioEngine.holdSilent()
+    }
+  }, [
+    ensureAudioEngineInit,
+    playSongAtIndex,
+    startAudioElementPlayback,
+    syncElementSettings
+  ])
 
   const playNextTrack = useCallback(() => {
     const state = useMusicStore.getState()
@@ -368,17 +682,14 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks = {}) {
 
   const audioProps = {
     crossOrigin: 'anonymous' as const,
+    preload: 'auto' as const,
     onPlay: () => {
+      const el = audioRef.current
+      if (!el || el.paused) return
       const state = useMusicStore.getState()
       state.setIsPlaying(true)
       state.setAudioError(null)
-      if (audioRef.current) {
-        applyRateAndPitch(
-          audioRef.current,
-          state.playbackRate,
-          state.preservesPitch
-        )
-      }
+      applyRateAndPitch(el, state.playbackRate, state.preservesPitch)
     },
     onPause: () => {
       useMusicStore.getState().setIsPlaying(false)
@@ -403,18 +714,46 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks = {}) {
       }
     },
     onError: () => {
-      const state = useMusicStore.getState()
-      state.setIsPlaying(false)
-      const song =
-        state.currentSongIndex >= 0 &&
-        state.currentSongIndex < state.songs.length
-          ? state.songs[state.currentSongIndex]
-          : null
-      if (song) {
-        state.setAudioError(
-          `Unable to decode "${song.title}". Check that the file exists and is supported.`
-        )
+      const el = audioRef.current
+      const active = activePlaybackRef.current
+      if (!el || !active) return
+      // Ignore errors emitted by a source that has already been replaced.
+      if (active.token !== playTokenRef.current) return
+      if (startInFlightRef.current) return
+      if (el.currentSrc && active.url && el.currentSrc !== active.url) {
+        return
       }
+
+      const code = el.error?.code ?? 0
+      if (code === 1) return
+
+      void (async () => {
+        startInFlightRef.current = true
+        try {
+          const fallback = await attemptTranscodeFallback(
+            active.token,
+            active.song,
+            code
+          )
+          if (fallback.status === 'stale') return
+          if (fallback.status === 'started') {
+            if (active.token !== playTokenRef.current) return
+            const playing = useMusicStore.getState()
+            playing.setIsPlaying(true)
+            playing.setAudioError(null)
+            audioEngine.fadeIn(START_FADE_SECONDS)
+            return
+          }
+          reportPlaybackFailure(
+            active.song,
+            fallback.status === 'failed' ? fallback : { status: 'failed', code }
+          )
+        } finally {
+          if (active.token === playTokenRef.current) {
+            startInFlightRef.current = false
+          }
+        }
+      })()
     },
     onEnded: handleAudioEnded
   }

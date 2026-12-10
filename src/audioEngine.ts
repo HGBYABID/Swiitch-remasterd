@@ -36,6 +36,11 @@ export class AudioEngine {
   private analyserNode: AnalyserNode | null = null
 
   private isInitialized = false
+  /** True while a fade-out/fade-in owns the master gain. Volume changes only
+   *  update the stored target so they cannot un-mute a transition. */
+  private transitionActive = false
+  /** Invalidates the delayed cleanup of an older fade-in. */
+  private fadeSequence = 0
 
   public currentBands: [number, number, number, number, number] = [0, 0, 0, 0, 0]
   public currentPreset = 'flat'
@@ -57,10 +62,89 @@ export class AudioEngine {
   setMasterVolume(vol: number) {
     const clamped = Math.max(0, Math.min(1, vol))
     this.masterVolume = clamped
+    if (this.transitionActive) return
     const gainVal = this.toPerceptualGain(clamped)
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(gainVal, this.ctx.currentTime, 0.015)
+      const now = this.ctx.currentTime
+      this.masterGain.gain.cancelScheduledValues(now)
+      this.masterGain.gain.setTargetAtTime(gainVal, now, 0.015)
     }
+  }
+
+  /** Hold an audio param at its current value before scheduling a new ramp. */
+  private holdParam(param: AudioParam, at: number) {
+    const hold = (
+      param as AudioParam & { cancelAndHoldAtTime?: (time: number) => AudioParam }
+    ).cancelAndHoldAtTime
+    if (typeof hold === 'function') {
+      hold.call(param, at)
+      return
+    }
+    // cancelScheduledValues keeps the value the automation had reached at
+    // `at`; the following ramp starts from there without a jump.
+    param.cancelScheduledValues(at)
+  }
+
+  /** Fade the whole graph to silence. Keeps the transition latched so a volume
+   *  slider update cannot bring the signal back before the next source loads. */
+  async fadeOut(durationSeconds = 0.06) {
+    ++this.fadeSequence
+    this.transitionActive = true
+    if (!this.masterGain || !this.ctx) return
+
+    const now = this.ctx.currentTime
+    const duration = Math.max(0.01, durationSeconds)
+    this.holdParam(this.masterGain.gain, now)
+    this.masterGain.gain.linearRampToValueAtTime(0, now + duration)
+    await new Promise<void>((resolve) => setTimeout(resolve, duration * 1000))
+  }
+
+  /** Jump to silence without waiting. Used when playback fails and there is no
+   *  useful audio to fade. */
+  holdSilent() {
+    ++this.fadeSequence
+    this.transitionActive = true
+    if (!this.masterGain || !this.ctx) return
+    const now = this.ctx.currentTime
+    this.holdParam(this.masterGain.gain, now)
+    this.masterGain.gain.linearRampToValueAtTime(0, now + 0.02)
+  }
+
+  /** Ramp back to the user's configured volume after playback starts. */
+  fadeIn(durationSeconds = 0.12) {
+    if (!this.masterGain || !this.ctx) {
+      this.transitionActive = false
+      return
+    }
+
+    const sequence = ++this.fadeSequence
+    this.transitionActive = true
+    const now = this.ctx.currentTime
+    const duration = Math.max(0.01, durationSeconds)
+    this.holdParam(this.masterGain.gain, now)
+    this.masterGain.gain.linearRampToValueAtTime(
+      this.toPerceptualGain(this.masterVolume),
+      now + duration
+    )
+
+    // Keep volume-slider updates from interrupting the ramp. Any change made
+    // during the fade is picked up once it finishes.
+    window.setTimeout(() => {
+      if (sequence !== this.fadeSequence) return
+      this.transitionActive = false
+      if (!this.masterGain || !this.ctx) return
+      try {
+        const at = this.ctx.currentTime
+        this.masterGain.gain.cancelScheduledValues(at)
+        this.masterGain.gain.setTargetAtTime(
+          this.toPerceptualGain(this.masterVolume),
+          at,
+          0.015
+        )
+      } catch {
+        // The context can be closed while the timer is pending.
+      }
+    }, duration * 1000 + 20)
   }
 
   init(audioElement: HTMLAudioElement) {
@@ -191,6 +275,8 @@ export class AudioEngine {
       this.analyserNode.connect(ctx.destination)
 
       this.isInitialized = true
+      this.transitionActive = false
+      ++this.fadeSequence
     } catch (e) {
       console.warn('Failed to initialize Web Audio engine:', e)
     }
