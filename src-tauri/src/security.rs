@@ -74,6 +74,17 @@ fn path_is_within_roots(path: &Path, roots: &[PathBuf]) -> bool {
     false
 }
 
+/// Cache folder for audio files that had to be converted for the built-in
+/// player. It lives inside the app config directory, which is normally hidden
+/// from media access, so `is_allowed_media_file` explicitly trusts only this
+/// one subdirectory.
+pub fn transcode_cache_dir() -> PathBuf {
+    home_dir()
+        .join(".config")
+        .join("swiitch-remasterd")
+        .join("transcodes")
+}
+
 pub fn is_allowed_media_file(path: &Path) -> bool {
     let canonical = match fs::canonicalize(path) {
         Ok(path) => path,
@@ -81,6 +92,11 @@ pub fn is_allowed_media_file(path: &Path) -> bool {
     };
     if !canonical.is_file() {
         return false;
+    }
+    if let Ok(cache) = fs::canonicalize(transcode_cache_dir()) {
+        if canonical.starts_with(&cache) {
+            return true;
+        }
     }
     let extension = canonical
         .extension()

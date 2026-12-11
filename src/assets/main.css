@@ -7417,1278 +7417,6 @@ input[type="time"]::-webkit-calendar-picker-indicator:hover {
   margin-left: auto;
 }
 
-/* Sidebar pill badge for scientific calculator */
-.nav-pill-calc {
-  font-size: 9px;
-  font-weight: 900;
-  padding: 2px 6px;
-  border-radius: var(--radius-full);
-  background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%);
-  color: #ffffff;
-  letter-spacing: 0.05em;
-  margin-left: auto;
-}
-
-/* =========================================================================
-   CASIO FX-991EX CLASSWIZ & 3D/2D SIMULATION STUDIO STYLES
-   ========================================================================= */
-
-.scicalc-root-view {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  width: 100%;
-  animation: fadeIn 0.25s ease-out;
-}
-
-.scicalc-top-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-
-.scicalc-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.scicalc-title {
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--text-main);
-  margin: 0;
-}
-
-.casio-model-badge {
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  padding: 3px 8px;
-  border-radius: var(--radius-full);
-  background: rgba(234, 179, 8, 0.15);
-  color: #facc15;
-  border: 1px solid rgba(234, 179, 8, 0.35);
-}
-
-.scicalc-subtitle {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.scicalc-actions-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.casio-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 14px;
-  border-radius: var(--radius-full);
-  background: var(--bg-surface);
-  color: var(--text-main);
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.casio-action-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: var(--border-focus);
-}
-
-.casio-action-btn.active {
-  background: rgba(6, 182, 212, 0.15);
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.4);
-}
-
-.casio-action-btn.history-btn {
-  background: rgba(14, 165, 233, 0.08);
-  border-color: rgba(14, 165, 233, 0.25);
-}
-
-.casio-badge-count {
-  font-size: 10px;
-  font-weight: 800;
-  background: var(--accent-primary);
-  color: #060912;
-  padding: 1px 6px;
-  border-radius: 10px;
-}
-
-/* Layout Grid */
-.scicalc-layout-grid {
-  display: grid;
-  gap: 20px;
-  width: 100%;
-  align-items: start;
-}
-
-.scicalc-layout-grid.view-dual {
-  grid-template-columns: minmax(360px, 440px) 1fr;
-}
-
-.scicalc-layout-grid.view-calculator {
-  grid-template-columns: minmax(360px, 480px);
-  justify-content: center;
-}
-
-/* =========================================================================
-   CASIO CHASSIS & LCD SCREEN
-   ========================================================================= */
-
-.casio-calculator-card {
-  background: #111522;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 20px;
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  box-shadow:
-    0 16px 40px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  position: relative;
-}
-
-/* Top Plate */
-.casio-chassis-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 2px;
-}
-
-.casio-brand-mark {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-}
-
-.casio-brand {
-  font-family: 'Inter', sans-serif;
-  font-weight: 900;
-  font-size: 14px;
-  letter-spacing: 0.12em;
-  color: #e2e8f0;
-}
-
-.casio-model-name {
-  font-size: 12px;
-  font-weight: 800;
-  color: #94a3b8;
-  letter-spacing: 0.04em;
-}
-
-.casio-sub-name {
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-  color: #eab308;
-}
-
-.casio-solar-cell {
-  width: 60px;
-  height: 18px;
-  background: linear-gradient(135deg, #2b1f13, #150f09);
-  border: 1px solid rgba(234, 179, 8, 0.3);
-  border-radius: 3px;
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
-  padding: 2px;
-}
-
-.solar-grid-line {
-  width: 1px;
-  height: 100%;
-  background: rgba(234, 179, 8, 0.25);
-}
-
-/* Authentic Casio Natural-V.P.A.M. LCD Screen */
-.casio-lcd-screen {
-  background: #091017;
-  border: 2px solid #1e293b;
-  border-radius: 12px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  box-shadow: inset 0 4px 14px rgba(0, 0, 0, 0.85);
-  position: relative;
-  min-height: 110px;
-}
-
-.lcd-status-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: 'JetBrains Mono', Consolas, monospace;
-}
-
-.status-indicators-left,
-.status-indicators-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.lcd-indicator {
-  font-size: 9px;
-  font-weight: 800;
-  color: rgba(255, 255, 255, 0.2);
-  padding: 1px 4px;
-  border-radius: 2px;
-  letter-spacing: 0.05em;
-}
-
-.lcd-indicator.active {
-  color: #94a3b8;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.lcd-indicator.active.shift {
-  color: #eab308;
-  background: rgba(234, 179, 8, 0.15);
-  box-shadow: 0 0 6px rgba(234, 179, 8, 0.3);
-}
-
-.lcd-indicator.active.alpha {
-  color: #f43f5e;
-  background: rgba(244, 63, 94, 0.15);
-  box-shadow: 0 0 6px rgba(244, 63, 94, 0.3);
-}
-
-.lcd-indicator.mode-badge {
-  color: var(--accent-primary);
-  font-weight: 900;
-}
-
-.lcd-mode-toggle {
-  font-family: monospace;
-  font-size: 9px;
-  font-weight: 800;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: rgba(56, 189, 248, 0.12);
-  color: #38bdf8;
-  border: 1px solid rgba(56, 189, 248, 0.25);
-  cursor: pointer;
-}
-
-.lcd-mode-toggle:hover {
-  background: rgba(56, 189, 248, 0.25);
-}
-
-.lcd-fraction-badge {
-  font-size: 9px;
-  font-weight: 800;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: rgba(168, 85, 247, 0.12);
-  color: #c084fc;
-  border: 1px solid rgba(168, 85, 247, 0.25);
-  cursor: pointer;
-}
-
-.lcd-fraction-badge.exact-active {
-  background: #a855f7;
-  color: #ffffff;
-}
-
-.lcd-formula-line {
-  width: 100%;
-}
-
-.lcd-formula-input {
-  width: 100%;
-  font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 18px;
-  font-weight: 600;
-  color: #f1f5f9;
-  background: transparent;
-  border: none;
-  outline: none;
-  text-align: right;
-  letter-spacing: 0.03em;
-}
-
-.lcd-result-line {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  min-height: 28px;
-}
-
-.lcd-result-val {
-  font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 22px;
-  font-weight: 800;
-  color: #38bdf8;
-  text-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
-  letter-spacing: 0.02em;
-}
-
-/* Casio Screen Toolbar */
-.casio-screen-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  justify-content: space-between;
-}
-
-.casio-mini-btn {
-  flex: 1;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: #1e2638;
-  color: #cbd5e1;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  cursor: pointer;
-  transition: all 0.15s ease;
-  text-align: center;
-}
-
-.casio-mini-btn:hover {
-  background: #334155;
-  color: #ffffff;
-}
-
-.casio-mini-btn.active-shift {
-  background: rgba(234, 179, 8, 0.2);
-  color: #facc15;
-  border-color: #eab308;
-}
-
-.casio-mini-btn.active-alpha {
-  background: rgba(244, 63, 94, 0.2);
-  color: #fb7185;
-  border-color: #f43f5e;
-}
-
-.casio-mini-btn.plot-btn {
-  background: rgba(6, 182, 212, 0.15);
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.3);
-}
-
-/* =========================================================================
-   CASIO KEYPAD MATRIX
-   ========================================================================= */
-
-.casio-keypad-matrix {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.casio-key-row {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
-}
-
-.casio-key-row.num-row {
-  grid-template-columns: repeat(5, 1fr);
-}
-
-.casio-key {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-  border-radius: 8px;
-  cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  transition: all 0.12s ease;
-  user-select: none;
-}
-
-.casio-key:active {
-  transform: translateY(1px);
-}
-
-.key-sub {
-  position: absolute;
-  top: -8px;
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  pointer-events: none;
-}
-
-.key-sub.shift {
-  left: 4px;
-  color: #eab308;
-}
-
-.key-sub.alpha {
-  right: 4px;
-  color: #f43f5e;
-}
-
-.key-main {
-  font-size: 13px;
-  font-weight: 700;
-}
-
-/* Key Themes */
-.casio-key.fn {
-  background: #171d2b;
-  color: #cbd5e1;
-  font-size: 12px;
-}
-
-.casio-key.fn:hover {
-  background: #252f44;
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.15);
-}
-
-.casio-key.num {
-  background: #1e2638;
-  color: #f8fafc;
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.casio-key.num:hover {
-  background: #2d374d;
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-.casio-key.op {
-  background: rgba(99, 102, 241, 0.12);
-  color: #a5b4fc;
-  border-color: rgba(99, 102, 241, 0.25);
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.casio-key.op:hover {
-  background: rgba(99, 102, 241, 0.25);
-  color: #ffffff;
-}
-
-.casio-key.action-del {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
-  border-color: rgba(245, 158, 11, 0.3);
-  font-size: 12px;
-  font-weight: 900;
-}
-
-.casio-key.action-del:hover {
-  background: rgba(245, 158, 11, 0.3);
-  color: #ffffff;
-}
-
-.casio-key.action-ac {
-  background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
-  border-color: rgba(239, 68, 68, 0.3);
-  font-size: 12px;
-  font-weight: 900;
-}
-
-.casio-key.action-ac:hover {
-  background: rgba(239, 68, 68, 0.3);
-  color: #ffffff;
-}
-
-.casio-key.action-equals {
-  background: var(--accent-primary);
-  color: #060912;
-  font-size: 18px;
-  font-weight: 900;
-  box-shadow: 0 4px 14px var(--accent-glow);
-}
-
-.casio-key.action-equals:hover {
-  filter: brightness(1.1);
-  box-shadow: 0 6px 18px var(--accent-glow);
-}
-
-/* =========================================================================
-   CASIO MODULES (EQUA, BASE-N, TABLE, CONST) OVERLAYS
-   ========================================================================= */
-
-.casio-mode-menu-overlay {
-  position: absolute;
-  inset: 0;
-  background: rgba(10, 14, 24, 0.95);
-  backdrop-filter: blur(8px);
-  border-radius: 20px;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  animation: fadeIn 0.15s ease-out;
-}
-
-.mode-menu-card {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.mode-menu-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.mode-menu-header h4 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--text-main);
-}
-
-.mode-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
-
-.mode-select-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-  transition: all 0.15s ease;
-  text-align: left;
-}
-
-.mode-select-item:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: var(--accent-primary);
-}
-
-.mode-select-item.selected {
-  border-color: var(--accent-primary);
-  background: var(--accent-soft);
-}
-
-.mode-item-title {
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--text-main);
-}
-
-.mode-item-desc {
-  font-size: 10px;
-  color: var(--text-muted);
-}
-
-/* In-Card Module Panel */
-.casio-module-panel {
-  background: #090e18;
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.module-tab-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.module-title {
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--accent-primary);
-  text-transform: uppercase;
-}
-
-.module-subtabs {
-  display: flex;
-  gap: 4px;
-}
-
-.module-subtab {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-muted);
-  border: none;
-  cursor: pointer;
-}
-
-.module-subtab.active {
-  background: var(--accent-primary);
-  color: #060912;
-}
-
-.eqn-inputs-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-main);
-  flex-wrap: wrap;
-}
-
-.eqn-inputs-row input {
-  width: 50px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid var(--border-subtle);
-  border-radius: 4px;
-  color: #ffffff;
-  padding: 3px 6px;
-  font-size: 12px;
-  outline: none;
-}
-
-.casio-solve-btn {
-  font-size: 11px;
-  font-weight: 800;
-  padding: 4px 12px;
-  border-radius: 4px;
-  background: var(--accent-primary);
-  color: #060912;
-  border: none;
-  cursor: pointer;
-}
-
-.eqn-result-box {
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 6px;
-  padding: 8px 10px;
-  font-family: monospace;
-  font-size: 11px;
-  color: #38bdf8;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-/* Base-N Grid */
-.base-n-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-}
-
-.base-n-card {
-  display: flex;
-  flex-direction: column;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-}
-
-.base-n-card:hover {
-  border-color: var(--accent-primary);
-}
-
-.base-n-tag {
-  font-size: 9px;
-  font-weight: 800;
-  color: var(--text-muted);
-}
-
-.base-n-val {
-  font-family: monospace;
-  font-size: 13px;
-  font-weight: 700;
-  color: #38bdf8;
-  word-break: break-all;
-}
-
-/* Table Generator */
-.table-inputs-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 11px;
-}
-
-.table-inputs-row input {
-  width: 55px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid var(--border-subtle);
-  border-radius: 4px;
-  color: #ffffff;
-  padding: 3px 6px;
-}
-
-.table-scroll-box {
-  max-height: 120px;
-  overflow-y: auto;
-}
-
-.casio-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11px;
-  font-family: monospace;
-}
-
-.casio-table th,
-.casio-table td {
-  padding: 4px 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  text-align: left;
-}
-
-/* Constants panel */
-.constants-grid-scroll {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-  max-height: 140px;
-  overflow-y: auto;
-}
-
-.const-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-  text-align: left;
-}
-
-.const-card:hover {
-  border-color: #38bdf8;
-  background: rgba(56, 189, 248, 0.08);
-}
-
-.const-sym {
-  font-family: monospace;
-  font-size: 12px;
-  font-weight: 800;
-  color: #38bdf8;
-}
-
-.const-name {
-  font-size: 9px;
-  color: var(--text-muted);
-}
-
-.const-val {
-  font-size: 9px;
-  color: var(--text-dim);
-}
-
-/* =========================================================================
-   3D & 2D SIMULATIONS STUDIO
-   ========================================================================= */
-
-.scicalc-simulations-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xl);
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  box-shadow: var(--shadow-bento);
-}
-
-.sim-studio-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--border-subtle);
-  padding-bottom: 10px;
-}
-
-.sim-tabs-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.sim-tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 6px 12px;
-  border-radius: var(--radius-full);
-  background: var(--bg-surface);
-  color: var(--text-muted);
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.sim-tab-btn:hover {
-  color: var(--text-main);
-}
-
-.sim-tab-btn.active {
-  background: rgba(6, 182, 212, 0.15);
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.4);
-}
-
-.sim-viewport-container {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.sim-viewport-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.sim-toolbar-left,
-.sim-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sim-model-select {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 5px 12px;
-  border-radius: var(--radius-full);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-main);
-  outline: none;
-  cursor: pointer;
-}
-
-.sim-ctrl-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 5px 12px;
-  border-radius: var(--radius-full);
-  background: var(--bg-surface);
-  color: var(--text-main);
-  border: 1px solid var(--border-subtle);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.sim-ctrl-btn:hover {
-  border-color: var(--accent-primary);
-  color: var(--accent-primary);
-}
-
-.sim-ctrl-btn.playing {
-  background: var(--accent-primary);
-  color: #060912;
-  box-shadow: 0 0 10px var(--accent-glow);
-}
-
-.canvas-wrapper {
-  width: 100%;
-  height: 370px;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  position: relative;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: #060911;
-  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.85);
-}
-
-.canvas-interactive {
-  width: 100%;
-  height: 100%;
-  display: block;
-  cursor: crosshair;
-}
-
-.canvas-hint {
-  position: absolute;
-  bottom: 8px;
-  right: 12px;
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.35);
-  font-family: monospace;
-  pointer-events: none;
-}
-
-.sim-controls-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-}
-
-@media (max-width: 900px) {
-  .sim-controls-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-.sim-param-col {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.param-header {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.param-val {
-  font-family: monospace;
-  font-weight: 700;
-  color: #38bdf8;
-}
-
-.sim-slider {
-  accent-color: var(--accent-primary);
-  cursor: pointer;
-  width: 100%;
-}
-
-.curve-input-field {
-  font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 12px;
-  padding: 5px 12px;
-  border-radius: var(--radius-full);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-main);
-  outline: none;
-  flex: 1;
-}
-
-.active-curves-bar {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.curve-tag {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  border: 1px solid;
-  font-size: 11px;
-}
-
-.curve-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.curve-name {
-  font-family: monospace;
-  color: var(--text-main);
-}
-
-.curve-del-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 14px;
-}
-
-.empty-graph-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--text-dim);
-  pointer-events: none;
-}
-
-/* =========================================================================
-   CALCULATION HISTORY MODAL & DRAWER (Fixed, Closeable, Polished)
-   ========================================================================= */
-
-.casio-history-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(12px);
-  z-index: 10000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  animation: fadeIn 0.15s ease-out;
-}
-
-.casio-history-modal {
-  width: 100%;
-  max-width: 600px;
-  max-height: 85vh;
-  background: #0d121d;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius-xl);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.history-modal-header {
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.history-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.history-modal-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--text-main);
-}
-
-.history-modal-subtitle {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.history-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.history-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 5px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.history-action-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-main);
-}
-
-.history-action-btn.clear:hover {
-  border-color: #ef4444;
-  color: #f87171;
-  background: rgba(239, 68, 68, 0.12);
-}
-
-/* High Contrast Prominent Close Button */
-.history-modal-close-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 800;
-  padding: 6px 14px;
-  border-radius: var(--radius-full);
-  background: rgba(239, 68, 68, 0.18);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.4);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.history-modal-close-btn:hover {
-  background: #ef4444;
-  color: #ffffff;
-  border-color: #ef4444;
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.5);
-}
-
-.history-search-row {
-  padding: 10px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.history-search-input {
-  width: 100%;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-main);
-  font-size: 12px;
-  outline: none;
-}
-
-.history-search-input:focus {
-  border-color: var(--accent-primary);
-}
-
-.history-modal-scroll {
-  padding: 16px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-  max-height: 60vh;
-}
-
-.empty-history-state {
-  text-align: center;
-  padding: 40px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.empty-history-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-muted);
-  margin: 0;
-}
-
-.empty-history-desc {
-  font-size: 12px;
-  color: var(--text-dim);
-  margin: 0;
-}
-
-.casio-history-card {
-  padding: 12px 14px;
-  border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.casio-history-card:hover {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(56, 189, 248, 0.4);
-}
-
-.history-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.history-timestamp {
-  font-size: 10px;
-  color: var(--text-dim);
-  font-family: monospace;
-}
-
-.history-mode-pill {
-  font-size: 9px;
-  font-weight: 800;
-  color: var(--accent-primary);
-}
-
-.history-card-math {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-family: 'JetBrains Mono', Consolas, monospace;
-}
-
-.history-expr {
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-.history-equals {
-  color: var(--text-dim);
-}
-
-.history-res {
-  font-size: 15px;
-  font-weight: 800;
-  color: #38bdf8;
-}
-
-.history-card-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-}
-
-.history-copy-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.history-copy-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
-}
-
 /* =========================================================================
    CINEMATIC FOCUS 16:9 RESPONSIVE VIEWPORT & TRANSPARENT TIMER HUD
    ========================================================================= */
@@ -14319,8 +13047,7 @@ html {
 
 .overview-root,
 .music-tab-view,
-.remix-lab-container,
-.scicalc-root-view {
+.remix-lab-container {
   max-width: var(--content-max-width, 1080px);
   margin-left: auto;
   margin-right: auto;
@@ -14434,219 +13161,6 @@ html.layout-hide-player .docked-floating-player {
   transform: none !important;
   margin: 0 !important;
   pointer-events: auto;
-}
-
-/* ==========================================================================
-   Unslopped Scientific Calculator (Flat Engineering Workstation)
-   ========================================================================== */
-.scicalc-root-view {
-  gap: 16px;
-}
-
-.scicalc-top-bar {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.scicalc-title {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.casio-action-btn {
-  border-radius: var(--radius-sm) !important;
-  background: var(--bg-card) !important;
-  border: 1px solid var(--border-subtle) !important;
-  color: var(--text-main) !important;
-  box-shadow: none !important;
-}
-
-.casio-action-btn:hover {
-  border-color: var(--text-dim) !important;
-}
-
-.casio-action-btn.active {
-  background: var(--accent-muted) !important;
-  border-color: var(--accent-primary) !important;
-  color: var(--accent-primary) !important;
-}
-
-.casio-action-btn.history-btn {
-  background: var(--bg-card) !important;
-  border-color: var(--border-subtle) !important;
-}
-
-.casio-badge-count {
-  font-family: var(--font-mono);
-  background: var(--bg-surface) !important;
-  border: 1px solid var(--border-subtle);
-  color: var(--text-main) !important;
-  border-radius: var(--radius-xs) !important;
-}
-
-.casio-calculator-card,
-.scicalc-simulations-card {
-  background: var(--bg-card) !important;
-  border: 1px solid var(--border-subtle) !important;
-  border-radius: var(--radius-lg) !important;
-  box-shadow: none !important;
-  padding: 16px !important;
-}
-
-.casio-lcd-screen {
-  background: var(--bg-dark) !important;
-  border: 1px solid var(--border-subtle) !important;
-  border-radius: var(--radius-md) !important;
-  box-shadow: none !important;
-  min-height: 102px !important;
-}
-
-.lcd-indicator.active.shift {
-  color: #f59e0b !important;
-  background: rgba(245, 158, 11, 0.14) !important;
-  box-shadow: none !important;
-}
-
-.lcd-indicator.active.alpha {
-  color: #f43f5e !important;
-  background: rgba(244, 63, 94, 0.14) !important;
-  box-shadow: none !important;
-}
-
-.lcd-mode-toggle,
-.lcd-fraction-badge {
-  background: var(--bg-surface) !important;
-  border: 1px solid var(--border-subtle) !important;
-  color: var(--text-main) !important;
-}
-
-.lcd-fraction-badge.exact-active {
-  background: var(--accent-primary) !important;
-  color: var(--text-contrast, #0b0f17) !important;
-  border-color: var(--accent-primary) !important;
-}
-
-.lcd-formula-input {
-  color: var(--text-main) !important;
-}
-
-.lcd-result-val {
-  color: var(--accent-primary) !important;
-  text-shadow: none !important;
-  font-weight: 700 !important;
-}
-
-.casio-mini-btn {
-  background: var(--bg-surface) !important;
-  border: 1px solid var(--border-subtle) !important;
-  color: var(--text-muted) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-.casio-mini-btn:hover {
-  color: var(--text-main) !important;
-  border-color: var(--text-dim) !important;
-}
-
-.casio-mini-btn.plot-btn {
-  color: var(--accent-primary) !important;
-  border-color: var(--accent-muted) !important;
-}
-
-.casio-keypad-matrix {
-  gap: 8px !important;
-  margin-top: 2px;
-}
-
-.casio-key {
-  min-height: 44px !important;
-  border-radius: var(--radius-sm) !important;
-  border: 1px solid var(--border-subtle) !important;
-  box-shadow: none !important;
-  padding-top: 10px;
-}
-
-.casio-key.fn {
-  background: var(--bg-surface) !important;
-  color: var(--text-muted) !important;
-}
-
-.casio-key.num {
-  background: rgba(255, 255, 255, 0.04) !important;
-  color: var(--text-main) !important;
-  padding-top: 0;
-}
-
-.casio-key.op {
-  background: var(--bg-surface) !important;
-  color: var(--accent-primary) !important;
-  padding-top: 0;
-}
-
-.casio-key.action-del {
-  background: rgba(239, 68, 68, 0.1) !important;
-  border-color: rgba(239, 68, 68, 0.25) !important;
-  color: #fca5a5 !important;
-  padding-top: 0;
-}
-
-.casio-key.action-ac {
-  background: rgba(239, 68, 68, 0.16) !important;
-  border-color: rgba(239, 68, 68, 0.35) !important;
-  color: #fecaca !important;
-  padding-top: 0;
-}
-
-.casio-key.action-equals {
-  background: var(--accent-primary) !important;
-  border-color: var(--accent-primary) !important;
-  color: var(--text-contrast, #0b0f17) !important;
-  box-shadow: none !important;
-  padding-top: 0;
-}
-
-.casio-key .key-sub {
-  position: static !important;
-  display: block;
-  font-size: 9px !important;
-  line-height: 1;
-  margin-bottom: 2px;
-  opacity: 0.72;
-}
-
-.sim-tab-btn,
-.sim-model-select,
-.sim-ctrl-btn {
-  border-radius: var(--radius-sm) !important;
-  background: var(--bg-surface) !important;
-  border: 1px solid var(--border-subtle) !important;
-  color: var(--text-muted) !important;
-  box-shadow: none !important;
-}
-
-.sim-tab-btn.active {
-  background: var(--bg-dark) !important;
-  color: var(--text-main) !important;
-  border-color: var(--accent-primary) !important;
-}
-
-.sim-ctrl-btn {
-  color: var(--text-main) !important;
-}
-
-.sim-ctrl-btn.playing {
-  background: var(--accent-primary) !important;
-  color: var(--text-contrast, #0b0f17) !important;
-  border-color: var(--accent-primary) !important;
-  box-shadow: none !important;
-}
-
-.canvas-wrapper {
-  border-radius: var(--radius-md) !important;
-  border: 1px solid var(--border-subtle) !important;
-  background: var(--bg-dark) !important;
-  box-shadow: none !important;
 }
 
 /* ==========================================================================
@@ -16753,7 +15267,6 @@ html.layout-hide-player .docked-floating-player {
 .tracks-header-row,
 .sound-section-tag,
 .click-to-edit-tag,
-.module-title,
 .metric-tag,
 .card-pill-tag,
 .calendar-weekday-cell {
@@ -17631,7 +16144,7 @@ html.layout-hide-player .docked-floating-player {
   }
 }
 
-/* Remix, Analytics, Calculator, and Forest phone fit. */
+/* Remix, Analytics, and Forest phone fit. */
 @media (max-width: 768px) {
   .remix-header-card {
     flex-direction: column;
@@ -17691,41 +16204,6 @@ html.layout-hide-player .docked-floating-player {
   .segmented-pill {
     flex: 1;
     text-align: center;
-  }
-
-  .scicalc-layout-grid.view-calculator,
-  .scicalc-layout-grid.view-dual {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .casio-calculator-card {
-    padding: 12px;
-  }
-
-  .casio-keypad-matrix {
-    gap: 4px !important;
-  }
-
-  .casio-key-row {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 4px;
-  }
-
-  .casio-key-row.num-row {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-
-  .casio-key {
-    min-width: 0;
-    min-height: 38px;
-  }
-
-  .casio-key .key-main {
-    font-size: 11px;
-  }
-
-  .casio-key .key-sub {
-    font-size: 8px !important;
   }
 
   .island-viewport-stage {
@@ -17841,4 +16319,353 @@ html.layout-hide-player .docked-floating-player {
   border-left: 1px solid var(--border-subtle);
   color: var(--text-muted);
   font-family: var(--font-sans);
+}
+
+/* Simple calculator */
+.simple-calc-shell {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 48px;
+}
+
+.simple-calc-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 20px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-bento);
+}
+
+.simple-calc-head {
+  margin-bottom: 16px;
+}
+
+.simple-calc-head h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.simple-calc-head p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.simple-calc-screen {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  background: var(--bg-dark);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  text-align: right;
+}
+
+.simple-calc-trail {
+  min-height: 16px;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.simple-calc-entry {
+  overflow: hidden;
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.simple-calc-pad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.simple-calc-key {
+  height: 50px;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.simple-calc-key:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.simple-calc-key:active {
+  transform: scale(0.97);
+}
+
+.simple-calc-key.util {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.simple-calc-key.op {
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+  font-size: 18px;
+}
+
+.simple-calc-key.op:hover {
+  background: var(--accent-soft-strong);
+}
+
+.simple-calc-key.equals {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--text-contrast);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.simple-calc-key.equals:hover {
+  background: var(--accent-primary);
+  filter: brightness(1.06);
+}
+
+@media (max-width: 480px) {
+  .simple-calc-card {
+    padding: 16px;
+  }
+
+  .simple-calc-key {
+    height: 46px;
+  }
+
+  .simple-calc-entry {
+    font-size: 28px;
+  }
+}
+
+/* ==========================================================================
+   Command Palette (Ctrl/Cmd+K) — Task 12
+   ========================================================================== */
+.command-palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 16, 0.6);
+  backdrop-filter: blur(6px);
+  animation: cpFadeIn 120ms ease-out;
+}
+
+.command-palette-panel {
+  width: min(560px, 92vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card, #1f232a);
+  border: 1px solid var(--border-subtle, rgba(236, 233, 226, 0.09));
+  border-radius: var(--radius-lg, 8px);
+  box-shadow: 0 20px 60px -10px rgba(0, 0, 0, 0.5);
+  animation: cpSlideUp 160ms ease-out;
+  overflow: hidden;
+}
+
+.command-palette-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-subtle, rgba(236, 233, 226, 0.06));
+  background: var(--bg-surface, #191c21);
+}
+
+.command-palette-search-icon {
+  flex-shrink: 0;
+  opacity: 0.65;
+}
+
+.command-palette-search {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-main, #ece9e2);
+  font-size: 15px;
+  outline: none;
+  caret-color: var(--accent-primary, #8aa4bf);
+}
+
+.command-palette-search::placeholder {
+  color: var(--text-muted, #a8a49a);
+  opacity: 0.7;
+}
+
+.command-palette-close {
+  flex-shrink: 0;
+  opacity: 0.55;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.command-palette-close:hover {
+  opacity: 0.9;
+}
+
+.command-palette-sections {
+  overflow-y: auto;
+  max-height: 42vh;
+}
+
+.command-palette-empty {
+  padding: 24px 18px;
+  color: var(--text-muted, #a8a49a);
+  font-size: 14px;
+  text-align: center;
+}
+
+.command-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 16px;
+  background: transparent;
+  border: none;
+  color: var(--text-main, #ece9e2);
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+  border-bottom: 1px solid rgba(0, 0, 0, 0);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.command-palette-item:hover {
+  background: var(--accent-muted, rgba(138, 164, 191, 0.14));
+  border-color: var(--accent-border, rgba(138, 164, 191, 0.26));
+}
+
+.command-palette-item.selected {
+  background: var(--accent-primary, #8aa4bf);
+  color: var(--text-contrast, #14161a);
+  border-color: var(--accent-primary, #8aa4bf);
+}
+
+.command-palette-item.selected .command-palette-item-label,
+.command-palette-item.selected .command-palette-item-subtitle {
+  color: var(--text-contrast, #14161a);
+}
+
+.command-palette-item-icon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.command-palette-item.selected .command-palette-item-icon {
+  opacity: 1;
+}
+
+.command-palette-item-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.command-palette-item-label {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.command-palette-item-subtitle {
+  font-size: 12px;
+  opacity: 0.65;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.command-palette-footer {
+  display: flex;
+  justify-content: center;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-subtle, rgba(236, 233, 226, 0.06));
+  background: var(--bg-surface, #191c21);
+}
+
+.command-palette-footer-text {
+  font-size: 12px;
+  color: var(--text-muted, #a8a49a);
+  letter-spacing: 0.2px;
+}
+
+@keyframes cpFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cpSlideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Light theme overrides for command palette */
+.light-theme .command-palette-overlay {
+  background: rgba(250, 250, 247, 0.55);
+}
+.light-theme .command-palette-panel {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 20px 60px -10px rgba(0, 0, 0, 0.15);
+}
+.light-theme .command-palette-header {
+  background: #f8fafc;
+  border-bottom-color: rgba(15, 23, 42, 0.08);
+}
+.light-theme .command-palette-search {
+  color: #0f172a;
+  caret-color: #10b981;
+}
+.light-theme .command-palette-search::placeholder {
+  color: #64748b;
+}
+.light-theme .command-palette-item {
+  color: #0f172a;
+}
+.light-theme .command-palette-item:hover {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.25);
+}
+.light-theme .command-palette-item.selected {
+  background: #10b981;
+  color: #ffffff;
+  border-color: #10b981;
+}
+.light-theme .command-palette-item.selected .command-palette-item-label,
+.light-theme .command-palette-item.selected .command-palette-item-subtitle {
+  color: #ffffff;
+}
+.light-theme .command-palette-footer {
+  background: #f8fafc;
+  border-top-color: rgba(15, 23, 42, 0.08);
+}
+.light-theme .command-palette-footer-text {
+  color: #64748b;
 }

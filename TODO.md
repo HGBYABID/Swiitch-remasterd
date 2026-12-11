@@ -22,7 +22,7 @@ This document captures prioritized retention, UX, reliability, and architecture 
 - [x] **Task 11:** Add Forest progression milestones and optional Strict Focus stakes
 
 ### Phase 3 — Power-User Speed, Audio Queueing & Visual Polish
-- [ ] **Task 12:** Add global keyboard shortcuts and `Ctrl/Cmd+K` Command Palette
+- [x] **Task 12:** Add global keyboard shortcuts and `Ctrl/Cmd+K` Command Palette
 - [ ] **Task 13:** Streamline 14-tab sidebar navigation with a Unified Focus switcher / customizable rail
 - [ ] **Task 14:** Add custom study playlists, "Up Next" queue, and clear 30s preview vs. full-track badges
 - [ ] **Task 15:** Add full `.light-theme` CSS support and built-in light palettes

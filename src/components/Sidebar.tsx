@@ -261,7 +261,7 @@ export function Sidebar() {
           type="button"
           className={`sidebar-nav-item ${activeTab === 'calculator' ? 'active' : ''}`}
           onClick={() => setActiveTab('calculator')}
-          title="Scientific calculator and 2D/3D graph plotter"
+          title="Simple calculator"
         >
           <CalculatorIcon size={16} />
           <span className="nav-label-text">Calculator</span>

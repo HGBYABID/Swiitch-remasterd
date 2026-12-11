@@ -2,7 +2,7 @@
 
 A local-first desktop study, focus, and audio workspace built with **Tauri 2**, **React**, **TypeScript**, and **Rust**.
 
-Switch combines structured focus timers, task/goal scheduling, a growing Focus Forest, an offline Web Audio ambience mixer, an equalizer-backed music/video studio, concept mind mapping, and a scientific calculator inside a single customizable desktop app.
+Switch combines structured focus timers, task/goal scheduling, a growing Focus Forest, an offline Web Audio ambience mixer, an equalizer-backed music/video studio, concept mind mapping, and a simple calculator inside a single customizable desktop app.
 
 ---
 
@@ -37,7 +37,7 @@ Switch combines structured focus timers, task/goal scheduling, a growing Focus F
 - **Analytics**: Inspect `7D`, `30D`, `90D`, or `All Time` study output, Weekly Focus Target deltas, Human vs. Hollow output splits, a `12 Weeks` / `Full Year` consistency heatmap, and CSV export.
 
 ### Built-In Study Utilities & Local-First Data
-- **Mind Maps** studio, **Notes** studio (Markdown editing, tags, pinning, search, and Obsidian-compatible frontmatter import/export), **Scientific Calculator** (with 2D/3D graph plotter), and **Subjects** manager.
+- **Mind Maps** studio, **Notes** studio (Markdown editing, tags, pinning, search, and Obsidian-compatible frontmatter import/export), **Calculator**, and **Subjects** manager.
 - **14 built-in visual themes** (including the default **Paper & Ink**, **Electric Lime**, Amber, Monochrome, Emerald, Nord, Sepia, Violet, Cobalt, Indigo, Orchid, Matrix, Cyan, and Synthwave) plus custom theme editing.
 - **Zero cloud lock-in**: Your data stays locally on your machine (`study_data.json` / `user_profile.json` + browser `localStorage`) with full JSON backup **Export / Import** in **Preferences**.
 

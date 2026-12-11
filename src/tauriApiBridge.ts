@@ -1,7 +1,15 @@
 import { invoke } from '@tauri-apps/api/core'
 import { createWebMusicApi } from './storage/webApiAdapter'
 import type { SyncServerStatus } from './types'
-import type { MusicAPI, SongItem, VideoFileItem, YoutubeStream, YoutubeVideo } from './vite-env'
+import type {
+  FetchedLyrics,
+  LyricsSearchResult,
+  MusicAPI,
+  SongItem,
+  VideoFileItem,
+  YoutubeStream,
+  YoutubeVideo
+} from './vite-env'
 
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -84,6 +92,11 @@ export function setupTauriBridge() {
         return `http://127.0.0.1:${port}/proxy?url=${encodeURIComponent(remoteUrl)}`
       }
       return remoteUrl
+    },
+
+    prepareAudioForPlayback: async (filePath: string): Promise<string> => {
+      if (!filePath) return ''
+      return await invoke<string>('prepare_audio_for_playback', { path: filePath })
     },
 
     getSongs: async (folderPath?: string): Promise<SongItem[]> => {
@@ -238,6 +251,32 @@ export function setupTauriBridge() {
       } catch (err) {
         console.error('Failed to get local lyrics:', err)
         return null
+      }
+    },
+
+    fetchLyrics: async (payload: {
+      title: string
+      artist: string
+      path?: string
+    }): Promise<FetchedLyrics | null> => {
+      try {
+        return await invoke<FetchedLyrics | null>('fetch_lyrics', {
+          title: payload.title,
+          artist: payload.artist,
+          path: payload.path ?? null
+        })
+      } catch (err) {
+        console.error('Failed to fetch lyrics:', err)
+        return null
+      }
+    },
+
+    searchLyrics: async (query: string): Promise<LyricsSearchResult[]> => {
+      try {
+        return await invoke<LyricsSearchResult[]>('search_lyrics', { query })
+      } catch (err) {
+        console.error('Failed to search lyrics:', err)
+        return []
       }
     },
 
@@ -471,6 +510,10 @@ export function setupTauriBridge() {
             return api.selectVideo()
           case 'get-local-lyrics':
             return api.getLocalLyrics(args[0])
+          case 'fetch-lyrics':
+            return api.fetchLyrics ? api.fetchLyrics(args[0]) : null
+          case 'search-lyrics':
+            return api.searchLyrics ? api.searchLyrics(args[0]) : []
           case 'select-lyrics-file':
             return api.selectLyricsFile()
           case 'download-internet-song':

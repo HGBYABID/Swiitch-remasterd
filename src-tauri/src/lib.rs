@@ -3,11 +3,14 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use sha2::{Digest, Sha256};
 use tauri::http::{Response, StatusCode};
 use tauri::Manager;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod ai_webviews;
+mod lyrics;
 mod security;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod sync_server;
@@ -178,6 +181,19 @@ fn system_ffmpeg_available() -> bool {
 
 fn has_ffmpeg() -> bool {
     managed_ffmpeg_dir().is_some() || system_ffmpeg_available()
+}
+
+/// Path to the ffmpeg binary used for offline media conversion: the managed
+/// copy first, then whatever is installed on PATH.
+fn resolve_ffmpeg_path() -> Option<PathBuf> {
+    if let Some(dir) = managed_ffmpeg_dir() {
+        let exe = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+        return Some(dir.join(exe));
+    }
+    if system_ffmpeg_available() {
+        return Some(PathBuf::from("ffmpeg"));
+    }
+    None
 }
 
 fn push_ffmpeg_location(args: &mut Vec<String>) {
@@ -1094,6 +1110,187 @@ fn resolve_media_url(state: tauri::State<'_, MediaServerState>, path: String) ->
     make_media_http_url(state.port, &clean)
 }
 
+/// Build a stable cache name for a converted track. The original path, size
+/// and modification time are part of the key so editing/replacing a file
+/// invalidates its cached conversion.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn transcode_cache_key(source: &Path, meta: &fs::Metadata) -> String {
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+    let mut hasher = Sha256::new();
+    hasher.update(source.to_string_lossy().as_bytes());
+    hasher.update(b"\0");
+    hasher.update(meta.len().to_string().as_bytes());
+    hasher.update(b"\0");
+    hasher.update(mtime.to_string().as_bytes());
+    let digest = hasher.finalize();
+    let hex: String = digest.iter().map(|byte| format!("{:02x}", byte)).collect();
+    hex[..32].to_string()
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn run_ffmpeg_conversion(
+    ffmpeg: &Path,
+    source: &Path,
+    destination: &Path,
+    codec_args: &[&str],
+) -> Result<(), String> {
+    let mut args = vec![
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-y",
+        "-i",
+    ];
+    let source_arg = source.to_string_lossy().to_string();
+    args.push(&source_arg);
+    args.extend_from_slice(&[
+        "-map",
+        "0:a:0",
+        "-vn",
+        "-map_metadata",
+        "-1",
+    ]);
+    args.extend_from_slice(codec_args);
+    let destination_arg = destination.to_string_lossy().to_string();
+    args.push(&destination_arg);
+
+    let output = Command::new(ffmpeg)
+        .args(&args)
+        .output()
+        .map_err(|err| format!("Could not run ffmpeg: {}", err))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let detail = stderr
+            .lines()
+            .rev()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("ffmpeg could not decode this file")
+            .trim()
+            .to_string();
+        return Err(detail);
+    }
+
+    let size = fs::metadata(destination).map(|meta| meta.len()).unwrap_or(0);
+    if size == 0 {
+        return Err("ffmpeg produced an empty audio file".to_string());
+    }
+    Ok(())
+}
+
+/// Convert an audio file the system media engine cannot decode into a format
+/// WebKitGTK can always play (MP3, with WAV as a fallback). Results are cached
+/// under the app config directory so each file is converted only once.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn transcode_audio_file(path: &str, port: u16) -> Result<String, String> {
+    if port == 0 {
+        return Err("The local media server is not ready yet.".to_string());
+    }
+
+    let source = Path::new(path);
+    if !security::is_allowed_media_file(source) {
+        return Err(
+            "The audio file is outside the allowed media folders or no longer exists.".to_string(),
+        );
+    }
+
+    let meta = fs::metadata(source)
+        .map_err(|err| format!("Could not read the audio file: {}", err))?;
+    let cache_dir = security::transcode_cache_dir();
+    fs::create_dir_all(&cache_dir)
+        .map_err(|err| format!("Could not create the transcode cache: {}", err))?;
+
+    let key = transcode_cache_key(source, &meta);
+    let mp3_path = cache_dir.join(format!("{}.mp3", key));
+    let wav_path = cache_dir.join(format!("{}.wav", key));
+
+    for cached in [&mp3_path, &wav_path] {
+        if cached.is_file() {
+            let size = fs::metadata(cached).map(|m| m.len()).unwrap_or(0);
+            if size > 0 {
+                return Ok(make_media_http_url(
+                    port,
+                    &cached.to_string_lossy(),
+                ));
+            }
+        }
+    }
+
+    let ffmpeg = resolve_ffmpeg_path().ok_or_else(|| {
+        "This track uses a codec the built-in player cannot decode, and ffmpeg is not installed to convert it."
+            .to_string()
+    })?;
+
+    let mut errors: Vec<String> = Vec::new();
+    let pid = std::process::id();
+
+    let mp3_tmp = cache_dir.join(format!(".{}.{}.part.mp3", key, pid));
+    match run_ffmpeg_conversion(
+        &ffmpeg,
+        source,
+        &mp3_tmp,
+        &["-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", "-ac", "2"],
+    ) {
+        Ok(()) => {
+            if fs::rename(&mp3_tmp, &mp3_path).is_err() {
+                let _ = fs::remove_file(&mp3_tmp);
+                if !mp3_path.is_file() {
+                    return Err("Could not store the converted audio file.".to_string());
+                }
+            }
+            return Ok(make_media_http_url(port, &mp3_path.to_string_lossy()));
+        }
+        Err(err) => {
+            let _ = fs::remove_file(&mp3_tmp);
+            errors.push(format!("MP3: {}", err));
+        }
+    }
+
+    let wav_tmp = cache_dir.join(format!(".{}.{}.part.wav", key, pid));
+    match run_ffmpeg_conversion(
+        &ffmpeg,
+        source,
+        &wav_tmp,
+        &["-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2"],
+    ) {
+        Ok(()) => {
+            if fs::rename(&wav_tmp, &wav_path).is_err() {
+                let _ = fs::remove_file(&wav_tmp);
+                if !wav_path.is_file() {
+                    return Err("Could not store the converted audio file.".to_string());
+                }
+            }
+            Ok(make_media_http_url(port, &wav_path.to_string_lossy()))
+        }
+        Err(err) => {
+            let _ = fs::remove_file(&wav_tmp);
+            errors.push(format!("WAV: {}", err));
+            Err(format!(
+                "This audio file could not be decoded. {}",
+                errors.join(" | ")
+            ))
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+async fn prepare_audio_for_playback(
+    state: tauri::State<'_, MediaServerState>,
+    path: String,
+) -> Result<String, String> {
+    let port = state.port;
+    tauri::async_runtime::spawn_blocking(move || transcode_audio_file(&path, port))
+        .await
+        .map_err(|err| format!("Audio conversion task failed: {}", err))?
+}
+
 #[tauri::command]
 fn get_default_folder() -> String {
     get_default_songs_dir()
@@ -1120,6 +1317,14 @@ pub(crate) fn scan_songs_in_dir(folder_path: Option<String>, port: u16) -> Vec<S
             }
             let path = entry.path();
             if path.is_file() {
+                let hidden = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|name| name.starts_with('.'))
+                    .unwrap_or(true);
+                if hidden {
+                    continue;
+                }
                 if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
                     let ext_lower = ext.to_lowercase();
                     if supported.contains(&ext_lower.as_str()) {
@@ -1312,6 +1517,14 @@ pub(crate) fn scan_local_videos(port: u16) -> Vec<VideoItem> {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_file() {
+                    let hidden = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .map(|name| name.starts_with('.'))
+                        .unwrap_or(true);
+                    if hidden {
+                        continue;
+                    }
                     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
                         if supported.contains(&ext.to_lowercase().as_str()) {
                             let name = path
@@ -1354,38 +1567,21 @@ fn get_local_lyrics(audio_path: String) -> Option<LyricsItem> {
     if !security::is_allowed_media_file(p) {
         return None;
     }
-    if !p.exists() {
-        return None;
-    }
 
-    let parent = p.parent().unwrap_or(Path::new(""));
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let local = lyrics::read_local_lyrics(p)?;
+    let filename = local
+        .path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("lyrics.txt")
+        .to_string();
 
-    let lrc_path = parent.join(format!("{}.lrc", stem));
-    if lrc_path.exists() {
-        if let Ok(text) = fs::read_to_string(&lrc_path) {
-            return Some(LyricsItem {
-                text,
-                filename: format!("{}.lrc", stem),
-                path: lrc_path.to_string_lossy().to_string(),
-                is_lrc: true,
-            });
-        }
-    }
-
-    let txt_path = parent.join(format!("{}.txt", stem));
-    if txt_path.exists() {
-        if let Ok(text) = fs::read_to_string(&txt_path) {
-            return Some(LyricsItem {
-                text,
-                filename: format!("{}.txt", stem),
-                path: txt_path.to_string_lossy().to_string(),
-                is_lrc: false,
-            });
-        }
-    }
-
-    None
+    Some(LyricsItem {
+        text: local.text,
+        filename,
+        path: local.path.to_string_lossy().to_string(),
+        is_lrc: local.is_lrc,
+    })
 }
 
 #[tauri::command]
@@ -2794,6 +2990,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         get_media_server_port,
         resolve_media_url,
+        prepare_audio_for_playback,
         probe_video_stream,
         get_songs,
         get_default_folder,
@@ -2802,6 +2999,8 @@ pub fn run() {
         select_video,
         list_local_videos,
         get_local_lyrics,
+        lyrics::fetch_lyrics,
+        lyrics::search_lyrics,
         select_lyrics_file,
         save_text_file,
         export_notes_folder,

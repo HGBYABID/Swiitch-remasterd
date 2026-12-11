@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   SongItem,
   Subject,
@@ -26,7 +26,7 @@ import { ThemeCustomizer } from "./components/ThemeCustomizer";
 import { OnboardingModal } from "./components/OnboardingModal";
 import { RemixLab } from "./components/RemixLab";
 import { CinematicFocus } from "./components/CinematicFocus";
-import { ScientificCalculator } from "./components/ScientificCalculator";
+import { SimpleCalculator } from "./components/SimpleCalculator";
 import { TaskManager } from "./components/TaskManager";
 import { MindMapStudio } from "./components/MindMapStudio";
 import { NotesStudio } from "./components/NotesStudio";
@@ -36,6 +36,7 @@ import { NamidaPlayer } from "./components/NamidaPlayer";
 import { VideoPlay } from "./components/VideoPlay";
 import { AITab } from "./components/AITab";
 import { Sidebar } from "./components/Sidebar";
+import { CommandPalette } from "./components/CommandPalette";
 import { MobileBottomDock, MobileSubTabBar } from "./components/MobileNav";
 import { MusicLibrary } from "./components/MusicLibrary";
 import { BottomPlayer } from "./components/BottomPlayer";
@@ -134,6 +135,26 @@ export default function App() {
       ambientEngine.stopAll();
     };
   }, []);
+
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+
+  // Global Ctrl/Cmd+K Command Palette shortcut (guarded against text inputs)
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+      if (e.key === 'Escape' && isCommandPaletteOpen) {
+        setIsCommandPaletteOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [isCommandPaletteOpen]);
 
   // Lyrics Panel Visibility (User can show or hide at any time)
   const isLyricsOpen = useUIStore((state) => state.isLyricsOpen);
@@ -1106,9 +1127,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === "calculator" && (
-            <ScientificCalculator isHollow={isHollowMode} />
-          )}
+          {activeTab === "calculator" && <SimpleCalculator />}
 
           {activeTab === "namida" && (
             <NamidaPlayer
@@ -1284,6 +1303,13 @@ export default function App() {
         isOpen={isOnboardingOpen}
         onComplete={handleOnboardingComplete}
       />
+      {/* Command Palette (Ctrl/Cmd+K) */}
+      {isCommandPaletteOpen && (
+        <CommandPalette
+          isOpen={isCommandPaletteOpen}
+          onClose={() => setIsCommandPaletteOpen(false)}
+        />
+      )}
     </div>
   );
 }

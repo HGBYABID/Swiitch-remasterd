@@ -289,6 +289,10 @@ export function createWebMusicApi(): MusicAPI {
 
     getLocalLyrics: async () => null,
 
+    fetchLyrics: async () => null,
+
+    searchLyrics: async () => [],
+
     selectLyricsFile: async () => {
       const files = await pickFiles('.lrc,.txt,text/plain', false)
       const file = files[0]

@@ -52,7 +52,7 @@ pnpm tauri dev
 
 - `src/App.tsx` — Main workspace shell, state persistence, Human/Hollow Switch logic, and session orchestration
 - `src/types.ts` & `src/themes.ts` — Shared TypeScript interfaces, theme catalog, and default preferences
-- `src/components/` — Feature views (`Pomodoro`, `Forest`, `Analytics`, `TaskManager`, `GoalManager`, `SoundSettings`, `CinematicFocus`, `MindMapStudio`, `ScientificCalculator`, `ThemeCustomizer`, etc.)
+- `src/components/` — Feature views (`Pomodoro`, `Forest`, `Analytics`, `TaskManager`, `GoalManager`, `SoundSettings`, `CinematicFocus`, `MindMapStudio`, `SimpleCalculator`, `ThemeCustomizer`, etc.)
 - `src/utils/` — Pure helpers (`streakUtils.ts`, `forestMilestones.ts`, `ambientSoundscapes.ts`, `notifications.ts`, etc.)
 - `src-tauri/` — Tauri 2 Rust backend (`src/lib.rs`, `tauri.conf.json`) for local JSON persistence, audio helpers, and packaging
 

@@ -43,10 +43,34 @@ export interface YoutubeStream {
   kind: string
 }
 
+export interface FetchedLyrics {
+  plainLyrics: string
+  syncedLyrics: string
+  source: string
+  trackName: string
+  artistName: string
+  albumName?: string | null
+  duration?: number | null
+  score: number
+}
+
+export interface LyricsSearchResult {
+  id: number
+  trackName: string
+  artistName: string
+  albumName?: string | null
+  duration?: number | null
+  plainLyrics?: string | null
+  syncedLyrics?: string | null
+  instrumental?: boolean
+}
+
 export interface MusicAPI {
   getMediaServerPort: () => Promise<number>
   resolveMediaUrl: (path: string) => Promise<string>
   proxyMediaUrl: (remoteUrl: string) => Promise<string>
+  /** Convert a local file to a WebKit-friendly format and return its URL. */
+  prepareAudioForPlayback?: (path: string) => Promise<string>
   probeVideoStream?: (path: string) => Promise<VideoStreamProbe | null>
   getSongs: (folderPath?: string) => Promise<SongItem[]>
   selectFolder: () => Promise<string | null>
@@ -66,6 +90,12 @@ export interface MusicAPI {
   getLocalLyrics: (
     audioPath: string
   ) => Promise<{ text: string; filename: string; path: string; isLrc: boolean } | null>
+  fetchLyrics?: (payload: {
+    title: string
+    artist: string
+    path?: string
+  }) => Promise<FetchedLyrics | null>
+  searchLyrics?: (query: string) => Promise<LyricsSearchResult[]>
   selectLyricsFile: () => Promise<{
     path: string
     filename: string

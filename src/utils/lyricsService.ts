@@ -80,7 +80,47 @@ export async function detectOrFetchLyrics(song: SongItem): Promise<SongLyrics | 
     return cached
   }
 
-  // 2. Check local file on user's disk (.lrc or .txt in same folder)
+  const hasNativeMatcher =
+    typeof window !== 'undefined' &&
+    '__TAURI_INTERNALS__' in window &&
+    typeof window.api?.fetchLyrics === 'function'
+
+  // 2. Native Rust matcher: reads tags/duration, checks sidecar + embedded
+  // lyrics, then searches LRCLib and Lyrics.ovh.
+  if (hasNativeMatcher && window.api?.fetchLyrics) {
+    try {
+      const native = await window.api.fetchLyrics({
+        title: song.title,
+        artist: song.artist,
+        path: song.path
+      })
+
+      if (native && (native.plainLyrics || native.syncedLyrics)) {
+        const synced = native.syncedLyrics ? parseLRC(native.syncedLyrics) : undefined
+        const plain =
+          native.plainLyrics ||
+          (synced && synced.length > 0 ? synced.map((line) => line.text).join('\n') : '')
+
+        if (plain || (synced && synced.length > 0)) {
+          const songLyrics: SongLyrics = {
+            songId: song.id,
+            title: song.title,
+            artist: song.artist,
+            plainLyrics: plain,
+            syncedLyrics: synced && synced.length > 0 ? synced : undefined,
+            source: 'auto',
+            lastUpdated: Date.now()
+          }
+          saveCachedLyrics(songLyrics)
+          return songLyrics
+        }
+      }
+    } catch (err) {
+      console.warn('Native lyrics fetch failed, falling back:', err)
+    }
+  }
+
+  // 3. Check local file on user's disk (.lrc or .txt in same folder)
   if (window.api && window.api.getLocalLyrics && song.path) {
     try {
       const localResult = await window.api.getLocalLyrics(song.path)
@@ -101,6 +141,12 @@ export async function detectOrFetchLyrics(song: SongItem): Promise<SongLyrics | 
     } catch (err) {
       console.warn('Failed local lyrics lookup:', err)
     }
+  }
+
+  // The native matcher already checked local, embedded, LRCLib, and
+  // Lyrics.ovh sources. Avoid repeating the same requests in the webview.
+  if (hasNativeMatcher) {
+    return null
   }
 
   // 3. Online Fetch: Try LRCLib API (public, no api key required)
@@ -218,6 +264,24 @@ export async function searchLyricsOnline(query: string): Promise<
   }>
 > {
   if (!query.trim()) return []
+
+  if (typeof window.api?.searchLyrics === 'function') {
+    try {
+      const native = await window.api.searchLyrics(query.trim())
+      if (native.length > 0) {
+        return native.map((result) => ({
+          id: result.id,
+          trackName: result.trackName,
+          artistName: result.artistName,
+          plainLyrics: result.plainLyrics ?? undefined,
+          syncedLyrics: result.syncedLyrics ?? undefined
+        }))
+      }
+    } catch (err) {
+      console.warn('Native lyrics search failed, falling back:', err)
+    }
+  }
+
   try {
     const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(query.trim())}`)
     if (res.ok) {
