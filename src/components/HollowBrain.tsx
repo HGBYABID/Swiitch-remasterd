@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../tauriApiBridge';
 import { useStudyStore } from '../store/useStudyStore';
+import hollowShadow from '../assets/hollow-shadow.png';
 import type { StudySession } from '../types';
 
 interface HollowBrainProps {
@@ -58,28 +59,12 @@ function computeStreak(sessions: StudySession[]): number {
 function HollowFigure({ isLocked }: { isLocked: boolean }) {
   return (
     <div className={`hollow-brain-figure ${isLocked ? 'locked' : 'free'}`}>
-      <svg viewBox="0 0 120 120" role="img" aria-label="The Hollow">
-        <circle className="hollow-aura" cx="60" cy="60" r="46" />
-        <path
-          className="hollow-cloak"
-          d="M60 16 C43 16 32 30 32 47 C32 57 35 64 33 78 L27 106 L93 106 L87 78 C85 64 88 57 88 47 C88 30 77 16 60 16 Z"
-        />
-        <path
-          className="hollow-face"
-          d="M60 29 C49 29 43 38 43 48 C43 58 50 66 60 66 C70 66 77 58 77 48 C77 38 71 29 60 29 Z"
-        />
-        <circle className="hollow-eye" cx="52" cy="47" r="3.2" />
-        <circle className="hollow-eye" cx="68" cy="47" r="3.2" />
-        <path className="hollow-mouth" d="M52 57 Q60 61 68 57" />
-        <g className="hollow-chains">
-          <path d="M18 38 L38 50" />
-          <path d="M16 58 L36 60" />
-          <path d="M20 80 L38 70" />
-          <path d="M102 38 L82 50" />
-          <path d="M104 58 L84 60" />
-          <path d="M100 80 L82 70" />
-        </g>
-      </svg>
+      <img
+        className="hollow-shadow-img"
+        src={hollowShadow}
+        alt=""
+        draggable={false}
+      />
     </div>
   );
 }

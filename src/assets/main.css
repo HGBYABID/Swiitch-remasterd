@@ -16751,77 +16751,102 @@ html.layout-hide-player .docked-floating-player {
 }
 
 .hollow-brain-figure {
-  width: 126px;
-  height: 126px;
+  position: relative;
+  width: clamp(156px, 24vw, 186px);
+  height: clamp(206px, 33vh, 252px);
   display: grid;
   place-items: center;
+  isolation: isolate;
 }
 
-.hollow-brain-figure svg {
+.hollow-brain-figure::before {
+  content: '';
+  position: absolute;
+  inset: -14% -18% -8%;
+  z-index: 0;
+  background:
+    radial-gradient(
+      ellipse 50% 45% at 50% 40%,
+      rgba(126, 134, 146, 0.26),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 80% 55% at 50% 62%,
+      rgba(72, 78, 90, 0.14),
+      transparent 76%
+    );
+  filter: blur(16px);
+  animation: hollowMist 10s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.hollow-brain-figure.locked::before {
+  background:
+    radial-gradient(
+      ellipse 50% 45% at 50% 40%,
+      rgba(255, 26, 64, 0.28),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 80% 55% at 50% 62%,
+      rgba(130, 8, 26, 0.15),
+      transparent 76%
+    );
+}
+
+.hollow-shadow-img {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
-  overflow: visible;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  animation: hollowBreathe 8s ease-in-out infinite;
+  filter: contrast(1.02);
+  transition: filter 0.35s ease;
 }
 
-.hollow-brain-figure.free {
-  color: rgba(168, 164, 154, 0.55);
+.hollow-brain-figure.locked .hollow-shadow-img {
+  filter: contrast(1.06) drop-shadow(0 0 14px rgba(255, 26, 64, 0.35));
 }
 
-.hollow-brain-figure.locked {
-  color: var(--hollow-red);
-  animation: hollowFigurePulse 2.6s ease-in-out infinite;
-}
-
-.hollow-aura {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1;
-  opacity: 0.18;
-}
-
-.hollow-cloak {
-  fill: var(--bg-card);
-  stroke: currentColor;
-  stroke-width: 2;
-}
-
-.hollow-face {
-  fill: var(--bg-dark);
-  stroke: currentColor;
-  stroke-width: 1.6;
-}
-
-.hollow-eye {
-  fill: currentColor;
-}
-
-.hollow-mouth {
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 1.8;
-}
-
-.hollow-chains {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-dasharray: 4 4;
+.hollow-brain-figure::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(
+    ellipse 62% 56% at 50% 40%,
+    rgba(255, 26, 64, 0.5),
+    transparent 72%
+  );
+  mix-blend-mode: color;
   opacity: 0;
-  transition: opacity var(--transition-fast);
+  transition: opacity 0.35s ease;
+  pointer-events: none;
 }
 
-.hollow-brain-figure.locked .hollow-chains {
-  opacity: 0.85;
+.hollow-brain-figure.locked::after {
+  opacity: 0.8;
 }
 
-@keyframes hollowFigurePulse {
+@keyframes hollowMist {
+  0% {
+    transform: translate3d(-2%, 1%, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(2%, -1.5%, 0) scale(1.06);
+  }
+}
+
+@keyframes hollowBreathe {
   0%,
   100% {
-    filter: drop-shadow(0 0 6px rgba(255, 26, 64, 0.2));
+    transform: translateY(0) scale(1);
   }
   50% {
-    filter: drop-shadow(0 0 20px var(--hollow-glow));
+    transform: translateY(-3px) scale(1.015);
   }
 }
 
@@ -17033,8 +17058,8 @@ html.layout-hide-player .docked-floating-player {
   }
 
   .hollow-brain-figure {
-    width: 96px;
-    height: 96px;
+    width: 128px;
+    height: 174px;
   }
 
   .hollow-brain-message {
@@ -17043,7 +17068,8 @@ html.layout-hide-player .docked-floating-player {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hollow-brain-figure.locked,
+  .hollow-brain-figure::before,
+  .hollow-shadow-img,
   .hollow-brain-caret,
   .hollow-brain-thinking span {
     animation: none;
