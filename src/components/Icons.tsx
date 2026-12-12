@@ -79,6 +79,30 @@ export function SkipForwardIcon({ size = 18, color = 'currentColor', className }
   )
 }
 
+export function HollowIcon({ size = 18, color = 'currentColor', className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <circle cx="12" cy="18" r="3" stroke={color} strokeWidth="2" fill="none" />
+      <circle cx="12" cy="8" r="5" stroke={color} strokeWidth="2" fill="none" />
+      <circle cx="8" cy="9" r="1.5" stroke={color} strokeWidth="2" fill="none" />
+      <circle cx="16" cy="9" r="1.5" stroke={color} strokeWidth="2" fill="none" />
+      <path d="M8 13 Q12 16 16 13" stroke={color} strokeWidth="2" fill="none" />
+      <line x1="6" y1="8" x2="6" y2="16" stroke={color} strokeWidth="1.5" strokeDasharray="4 2" />
+      <line x1="18" y1="8" x2="18" y2="16" stroke={color} strokeWidth="1.5" strokeDasharray="4 2" />
+    </svg>
+  )
+}
+
 export function ShuffleIcon({ size = 18, color = 'currentColor', className }: IconProps) {
   return (
     <svg

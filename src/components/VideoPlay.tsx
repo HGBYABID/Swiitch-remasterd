@@ -269,7 +269,7 @@ export function VideoPlay({
     setCurrentTime(value)
   }
 
-  const handleVolume = (value: number) => {
+  const handleVolume = useCallback((value: number) => {
     const video = videoRef.current
     if (!video) return
     video.volume = value
@@ -280,7 +280,7 @@ export function VideoPlay({
       syncAudioRef.current.volume = value
       syncAudioRef.current.muted = value === 0
     }
-  }
+  }, [])
 
   const toggleMute = () => {
     const video = videoRef.current
@@ -291,7 +291,7 @@ export function VideoPlay({
     if (syncAudioRef.current) syncAudioRef.current.muted = next
   }
 
-  const togglePlay = () => {
+  const togglePlay = useCallback(() => {
     const video = videoRef.current
     if (!video) return
     if (video.paused) {
@@ -304,7 +304,55 @@ export function VideoPlay({
     } else {
       video.pause()
     }
-  }
+  }, [])
+
+  // Media keys while a video is loaded. Capture phase makes these win over
+  // the global music shortcuts in App; when no video is loaded the event
+  // falls through so Space still controls the music player.
+  useEffect(() => {
+    const handleMediaKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey
+      ) {
+        return
+      }
+
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+
+      const video = videoRef.current
+      if (!video) return
+
+      if (event.code === 'Space') {
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) togglePlay()
+        return
+      }
+
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault()
+        event.stopPropagation()
+        const step = event.key === 'ArrowUp' ? 0.05 : -0.05
+        handleVolume(Math.min(1, Math.max(0, video.volume + step)))
+      }
+    }
+
+    window.addEventListener('keydown', handleMediaKeyDown, true)
+    return () => window.removeEventListener('keydown', handleMediaKeyDown, true)
+  }, [togglePlay, handleVolume])
 
   const toggleFullscreen = () => {
     const shell = playerShellRef.current

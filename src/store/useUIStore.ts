@@ -61,6 +61,7 @@ interface UIState {
   activeTab: AppTab
   videoPlayRequest: VideoPlayRequest | null
   isHollowMode: boolean
+  isHollowLocked: boolean
   isLyricsOpen: boolean
   isOnboardingOpen: boolean
   isSwitchFlashing: boolean
@@ -93,6 +94,8 @@ export const useUIStore = create<UIState>((set) => ({
   activeTab: readSavedTab(),
   videoPlayRequest: null,
   isHollowMode: readStoredFlag('study_hollow_mode'),
+  isHollowLocked: readStoredFlag('study_hollow_locked'),
+  setIsHollowLocked: (value: boolean) => set({ isHollowLocked: value }),
   isLyricsOpen: readStoredFlag('music_lyrics_open'),
   isOnboardingOpen: false,
   isSwitchFlashing: false,

@@ -13,6 +13,13 @@ Switch combines structured focus timers, task/goal scheduling, a growing Focus F
 - Customize both persona names (or start fast with `Scholar / Deep Focus` or `Ichigo / Zangetsu` presets during onboarding).
 - Configure Hollow Mode rules in **Preferences** to automatically switch themes, apply deep-sprint Pomodoro durations, swap equalizer presets, or launch **Cinema** mode — and restore your previous Human workspace snapshot when switching back.
 
+### Keyboard Shortcuts
+- `Space` — play/pause the current library track, or the loaded Video Play stream.
+- `←` / `→` — previous / next library track.
+- `↑` / `↓` — raise/lower volume by 5% (Video Play volume when a video is loaded).
+- `Ctrl/Cmd + K` — open the command palette.
+- Cinema mode ignores the media keys so its looping backdrop is never interrupted.
+
 ### Focus Timers, Tasks & Goal Synergy
 - **Pomodoro**, **Stopwatch**, **Countdown**, and **Cinema** focus modes.
 - Bind any focus session directly to a pending **Task** or **Goal** using the focus target selector, or click the play button next to a task on **Overview** or **Tasks** to jump straight into a sprint for it.

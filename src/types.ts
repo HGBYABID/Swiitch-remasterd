@@ -160,6 +160,7 @@ export type AppTab =
   | 'videoplay'
   | 'remix'
   | 'cinematic'
+  | 'hollow'
   | 'calculator'
   | 'ai'
 

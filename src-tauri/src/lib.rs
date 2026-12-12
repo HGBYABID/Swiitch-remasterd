@@ -12,6 +12,7 @@ use tauri::Manager;
 mod ai_webviews;
 mod lyrics;
 mod security;
+mod hollow;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod sync_server;
 
@@ -3001,6 +3002,9 @@ pub fn run() {
         get_local_lyrics,
         lyrics::fetch_lyrics,
         lyrics::search_lyrics,
+        hollow::get_hollow_reply,
+        hollow::set_hollow_lock,
+        hollow::is_hollow_locked,
         select_lyrics_file,
         save_text_file,
         export_notes_folder,

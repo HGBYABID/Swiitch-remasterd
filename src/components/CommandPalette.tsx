@@ -26,6 +26,7 @@ import {
   PaletteIcon,
   EqualizerIcon,
   BellIcon,
+  HollowIcon,
 } from './Icons';
 
 interface CommandPaletteProps {
@@ -63,6 +64,7 @@ const TAB_ICONS: Record<AppTab, React.ComponentType<{ size?: number; className?:
   videoplay: VideoIcon,
   calculator: CalculatorIcon,
   ai: AIIcon,
+  hollow: HollowIcon,
 };
 
 const TAB_LABELS: Record<AppTab, string> = {
@@ -83,6 +85,7 @@ const TAB_LABELS: Record<AppTab, string> = {
   videoplay: 'Video Play',
   calculator: 'Calculator',
   ai: 'AI Workspace',
+  hollow: 'Inner Hollow',
 };
 export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState('');

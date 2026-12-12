@@ -9,6 +9,7 @@ import {
   DashboardIcon,
   DownloadIcon,
   EqualizerIcon,
+  HollowIcon,
   MindMapIcon,
   MusicIcon,
   NoteIcon,
@@ -255,6 +256,16 @@ export function Sidebar() {
         >
           <AIIcon size={16} />
           <span className="nav-label-text">AI Workspace</span>
+        </button>
+
+        <button
+          type="button"
+          className={`sidebar-nav-item ${activeTab === 'hollow' ? 'active' : ''}`}
+          onClick={() => setActiveTab('hollow')}
+          title="Inner Hollow"
+        >
+          <HollowIcon size={16} />
+          <span className="nav-label-text">Inner Hollow</span>
         </button>
 
         <button
