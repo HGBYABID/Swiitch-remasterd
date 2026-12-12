@@ -1,101 +1,226 @@
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
-use serde::{Serialize, Deserialize};
 
-/// Productivity stats tracked by the Hollow brain.
+/// Productivity stats the frontend hands to the Hollow on every message.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct HollowStats {
+    #[serde(default)]
     pub logged_today: u32,
+    #[serde(default)]
     pub daily_goal: u32,
+    #[serde(default)]
     pub withered_trees: u32,
+    #[serde(default)]
     pub total_trees: u32,
+    #[serde(default)]
     pub streak: u32,
+    #[serde(default)]
     pub idle_minutes: u32,
+    #[serde(default)]
     pub last_tracked: String,
 }
 
-/// Global state to avoid repeating the same reply line twice in a row.
+/// Current lock state of the Hollow. The frontend persists it; Rust only
+/// mirrors it for the lifetime of the process.
+static HOLLOW_LOCKED: AtomicBool = AtomicBool::new(false);
+
+/// Rotates through reply variants and prevents the same line twice in a row.
+static LINE_CURSOR: AtomicUsize = AtomicUsize::new(0);
 static LAST_LINE: Mutex<Option<String>> = Mutex::new(None);
 
-/// Pattern-match the user's input and return a dismissive/reply string.
-/// The `stats` parameter lets the Hollow tailor his roast (e.g. "0 minutes logged").
+fn pick(candidates: &[&str]) -> String {
+    let start = LINE_CURSOR.fetch_add(1, Ordering::Relaxed);
+    let mut choice = candidates[start % candidates.len()].to_string();
+
+    if let Ok(mut last) = LAST_LINE.lock() {
+        if candidates.len() > 1 && last.as_deref() == Some(choice.as_str()) {
+            choice = candidates[(start + 1) % candidates.len()].to_string();
+        }
+        *last = Some(choice.clone());
+    }
+
+    choice
+}
+
+fn words(input: &str) -> Vec<String> {
+    input
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn has_word(tokens: &[String], needle: &str) -> bool {
+    tokens.iter().any(|word| word == needle)
+}
+
+/// Pattern-match the user's input and return a dismissive reply.
 ///
-/// Rules (evaluated in order):
+/// Rules, evaluated in order:
 ///
-/// 1. Question words (what / why / how / when / where / ?) -> dismissive insults.
-/// 2. If input contains "sun" or "distance" -> "You fucking loser, I have no time for your shit."
-/// 3. Greetings (hi / hello / yo / hey) -> king-greeting variants.
-/// 4. User argues/insults back -> comeback lines.
-/// 5. If logged_today == 0 -> "0 minutes logged today, my king. pathetic. TIME TO SWITCH."
-/// 6. Fallback: generic roast using stats.
-///
-/// Each rule's lines contain the word "Switch" with varying capitalisation
-/// to match the app name, e.g. "YOU ARE TOO WEAK. TIME TO SWITCH."
+/// 1. Wh-questions or a question mark           -> dismissive non-answers.
+/// 2. "sun" / "distance"                        -> the Hollow's least favourite topics.
+/// 3. Greetings                                 -> sarcastic greetings.
+/// 4. Insults / arguing back                    -> comebacks.
+/// 5. Nothing logged today                      -> zero-minute shaming.
+/// 6. Long idle time                            -> idle shaming.
+/// 7. Withered trees / streaks / progress fallen back on for the roast.
 #[tauri::command]
 pub fn get_hollow_reply(input: &str, stats: HollowStats) -> String {
     let lower = input.to_lowercase();
+    let tokens = words(input);
 
-    // --- Rule 1: question words ---
-    if lower
-        .split_whitespace()
-        .any(|w| matches!(w, "what" | "why" | "how" | "when" | "where" | "?"))
-    {
-        String::from("Do I look like I care? TIME TO SWITCH.")
-    } else if lower.contains("sun") || lower.contains("distance") {
-        // --- Rule 2: sun / distance ---
-        String::from("You fucking loser, I have no time for your shit. TIME TO SWITCH.")
-    } else if lower.contains("hi") || lower.contains("hello") || lower.contains("yo") || lower.contains("hey") {
-        // --- Rule 3: greetings ---
-        String::from("King says hello back. TIME TO SWITCH.")
-    } else if lower.contains("idiot") || lower.contains("stupid") || lower.contains("shut up") {
-        // --- Rule 4: user argues/insults back ---
-        String::from("Don't talk back to your king. TIME TO SWITCH.")
-    } else if stats.logged_today == 0 && stats.daily_goal > 0 {
-        // --- Rule 5: zero logged today with a goal ---
-        format!("0 minutes logged today, my king. pathetic. TIME TO SWITCH.")
-    } else {
-        // --- Fallback: generic roast using stats ---
-        format!("You've logged {} today. Try harder. TIME TO SWITCH.", stats.logged_today)
+    let is_question = lower.contains('?')
+        || [
+            "what", "why", "how", "when", "where", "who", "whom", "whose", "which",
+        ]
+        .iter()
+        .any(|word| has_word(&tokens, word));
+
+    if is_question {
+        return pick(&[
+            "Do I look like I care? TIME TO SWITCH.",
+            "Questions are just excuses with extra steps. TIME TO SWITCH.",
+            "I only answer to results. You have none. TIME TO SWITCH.",
+        ]);
     }
-}
 
-/// Check idle time on Linux using `xprintidle`. Returns idle milliseconds or 0.
-fn get_idle_ms() -> u32 {
-    let out = std::process::Command::new("xprintidle")
-        .stdout(std::process::Stdio::piped())
-        .output();
-    match out {
-        Ok(output) if output.status.success() => {
-            let stdout = std::str::from_utf8(&output.stdout).unwrap_or("");
-            stdout.trim().parse().unwrap_or(0)
-        }
-        _ => 0,
+    if lower.contains("sun") || lower.contains("distance") {
+        return String::from("You fucking loser, I have no time for your shit. TIME TO SWITCH.");
     }
+
+    let is_greeting = ["hi", "hello", "hey", "yo", "sup", "greetings"]
+        .iter()
+        .any(|word| has_word(&tokens, word));
+
+    if is_greeting {
+        return pick(&[
+            "King says hello back. Now get to work. TIME TO SWITCH.",
+            "Oh, you remembered I exist. Cute. TIME TO SWITCH.",
+            "Hello, my king. The clock kept running while you were gone. TIME TO SWITCH.",
+        ]);
+    }
+
+    let is_insult = ["idiot", "stupid", "dumb", "loser", "useless", "pathetic"]
+        .iter()
+        .any(|word| has_word(&tokens, word))
+        || lower.contains("shut up")
+        || lower.contains("hate you");
+
+    if is_insult {
+        return pick(&[
+            "Don't talk back to your king. TIME TO SWITCH.",
+            "Every word you waste is a minute you owe me. TIME TO SWITCH.",
+            "You can hate me. You cannot ignore the clock. TIME TO SWITCH.",
+        ]);
+    }
+
+    if stats.logged_today == 0 {
+        return String::from("0 minutes logged today, my king. pathetic. TIME TO SWITCH.");
+    }
+
+    if stats.idle_minutes >= 30 {
+        return format!(
+            "{} minutes of nothing. I counted every one. TIME TO SWITCH.",
+            stats.idle_minutes
+        );
+    }
+
+    if stats.withered_trees > 0 {
+        return format!(
+            "{} withered tree{} under your watch. Do better. TIME TO SWITCH.",
+            stats.withered_trees,
+            if stats.withered_trees == 1 { "" } else { "s" }
+        );
+    }
+
+    if stats.daily_goal > 0 {
+        return pick(&[
+            "You've logged some of it. Not enough. TIME TO SWITCH.",
+            "The goal is still waiting, my king. TIME TO SWITCH.",
+        ]);
+    }
+
+    if stats.streak > 0 {
+        return format!(
+            "A {} day streak and this is all you have to show? TIME TO SWITCH.",
+            stats.streak
+        );
+    }
+
+    format!(
+        "You've logged {} today. Try harder. TIME TO SWITCH.",
+        stats.logged_today
+    )
 }
 
-/// Rust async task that monitors idle time and triggers hollow takeover.
-/// This is meant to be spawned on startup (e.g. from `run()` in lib.rs).
-pub fn start_idle_monitor(
-    _is_locked: std::sync::atomic::AtomicBool,
-    _send_takeover: &std::sync::mpsc::Sender<String>,
-) {
-    // idle monitoring is handled by the frontend on window focus;
-    // this stub keeps the API surface without threading issues on startup.
-}
-
-/// Set the hollow lock state (FREE/LOCKED).
+/// Mirror the frontend's FREE/LOCKED choice for the current session.
 #[tauri::command]
-pub fn set_hollow_lock(_locked: bool) {
-    // The frontend handles persistence; this is a Rust no-op placeholder.
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        // Could write to a file or env var if needed later.
-    }
+pub fn set_hollow_lock(locked: bool) {
+    HOLLOW_LOCKED.store(locked, Ordering::Relaxed);
 }
 
-/// Check whether the hollow lock is currently active.
 #[tauri::command]
 pub fn is_hollow_locked() -> bool {
-    // Read from the persisted flag stored by the frontend.
-    // The frontend keeps this in `study_data.json` via the preferences pipeline.
-    false
+    HOLLOW_LOCKED.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stats(logged: u32, goal: u32) -> HollowStats {
+        HollowStats {
+            logged_today: logged,
+            daily_goal: goal,
+            ..HollowStats::default()
+        }
+    }
+
+    #[test]
+    fn every_reply_says_switch() {
+        for input in ["what is this", "hello", "you idiot", "sun", "study"] {
+            let reply = get_hollow_reply(input, stats(0, 60));
+            assert!(
+                reply.to_lowercase().contains("switch"),
+                "reply missing SWITCH: {reply}"
+            );
+        }
+    }
+
+    #[test]
+    fn questions_are_dismissed() {
+        let reply = get_hollow_reply("what should I do", stats(30, 60));
+        assert!(reply.contains("TIME TO SWITCH"));
+        assert!(!reply.contains("0 minutes logged"));
+    }
+
+    #[test]
+    fn greeting_does_not_fire_on_think() {
+        let reply = get_hollow_reply("I think I should study", stats(30, 60));
+        assert!(!reply.contains("King says hello"));
+    }
+
+    #[test]
+    fn actual_greeting_is_recognised() {
+        let reply = get_hollow_reply("hey", stats(30, 60));
+        assert!(reply.to_lowercase().contains("switch"));
+    }
+
+    #[test]
+    fn zero_logged_is_shamed() {
+        let reply = get_hollow_reply("I am working", stats(0, 60));
+        assert_eq!(
+            reply,
+            "0 minutes logged today, my king. pathetic. TIME TO SWITCH."
+        );
+    }
+
+    #[test]
+    fn sun_is_rejected() {
+        let reply = get_hollow_reply("tell me about the sun", stats(30, 60));
+        assert!(reply.contains("You fucking loser"));
+    }
 }

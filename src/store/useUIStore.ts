@@ -28,6 +28,7 @@ const VALID_TABS: readonly AppTab[] = [
   'videoplay',
   'remix',
   'cinematic',
+  'hollow',
   'calculator',
   'ai'
 ]
@@ -77,6 +78,7 @@ interface UIState {
   setVideoPlayRequest: (request: VideoPlayRequest | null) => void
   openVideoPlay: (track: OnlineMusicTrack) => void
   setIsHollowMode: (value: boolean) => void
+  setIsHollowLocked: (value: boolean) => void
   setIsLyricsOpen: (value: boolean) => void
   setIsOnboardingOpen: (value: boolean) => void
   setIsSwitchFlashing: (value: boolean) => void
@@ -95,7 +97,14 @@ export const useUIStore = create<UIState>((set) => ({
   videoPlayRequest: null,
   isHollowMode: readStoredFlag('study_hollow_mode'),
   isHollowLocked: readStoredFlag('study_hollow_locked'),
-  setIsHollowLocked: (value: boolean) => set({ isHollowLocked: value }),
+  setIsHollowLocked: (value: boolean) => {
+    try {
+      localStorage.setItem('study_hollow_locked', String(value))
+    } catch {
+      // Ignore storage errors; the in-memory state still updates.
+    }
+    set({ isHollowLocked: value })
+  },
   isLyricsOpen: readStoredFlag('music_lyrics_open'),
   isOnboardingOpen: false,
   isSwitchFlashing: false,

@@ -27,6 +27,7 @@ import { OnboardingModal } from "./components/OnboardingModal";
 import { RemixLab } from "./components/RemixLab";
 import { CinematicFocus } from "./components/CinematicFocus";
 import { SimpleCalculator } from "./components/SimpleCalculator";
+import { HollowBrain } from "./components/HollowBrain";
 import { TaskManager } from "./components/TaskManager";
 import { MindMapStudio } from "./components/MindMapStudio";
 import { NotesStudio } from "./components/NotesStudio";
@@ -171,6 +172,8 @@ export default function App() {
   // The Switch: Dual Persona State (Human Focus vs Hollow Unleashed Mode)
   const isHollowMode = useUIStore((state) => state.isHollowMode);
   const setIsHollowMode = useUIStore((state) => state.setIsHollowMode);
+  const isHollowLocked = useUIStore((state) => state.isHollowLocked);
+  const setIsHollowLocked = useUIStore((state) => state.setIsHollowLocked);
   const isSwitchFlashing = useUIStore((state) => state.isSwitchFlashing);
   const setIsSwitchFlashing = useUIStore(
     (state) => state.setIsSwitchFlashing,
@@ -893,7 +896,7 @@ export default function App() {
         <MobileSubTabBar />
 
         <main
-          className={`startup-workspace-scroll ${activeTab === "cinematic" ? "cinematic-active-mode" : ""} ${activeTab === "ai" ? "ai-active-mode" : ""}`}
+          className={`startup-workspace-scroll ${activeTab === "cinematic" ? "cinematic-active-mode" : ""} ${activeTab === "ai" ? "ai-active-mode" : ""} ${activeTab === "hollow" ? "hollow-active-mode" : ""}`}
         >
           {activeTab === "dashboard" && (
             <Dashboard
@@ -1128,6 +1131,13 @@ export default function App() {
           )}
 
           {activeTab === "calculator" && <SimpleCalculator />}
+
+          {activeTab === "hollow" && (
+            <HollowBrain
+              isLocked={isHollowLocked}
+              setIsLocked={setIsHollowLocked}
+            />
+          )}
 
           {activeTab === "namida" && (
             <NamidaPlayer
